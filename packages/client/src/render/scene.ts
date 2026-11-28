@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import {
   BUILDINGS, FP, RESOURCES, Tile, UNITS, areFriends, type Entity, type GameEvent, type GameMap, type GameState,
 } from '@mini/shared';
-import { HAT_MODELS, MODELS, type Model, type Part } from './models.ts';
+import { HAT_MODELS, MODELS, shapeOf, type Model, type Part } from './models.ts';
 
 export interface ViewModel {
   state: GameState;
@@ -144,7 +144,7 @@ export class Renderer {
     this.renderer = new THREE.WebGLRenderer({ antialias: quality === 'high', powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, quality === 'high' ? 2 : 1));
     this.renderer.shadowMap.enabled = quality === 'high';
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     // filmic tone mapping: softer highlights and more natural colors
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
@@ -164,6 +164,7 @@ export class Renderer {
       const sc = this.sun.shadow.camera;
       sc.left = -30; sc.right = 30; sc.top = 30; sc.bottom = -30; sc.near = 1; sc.far = 120;
       this.sun.shadow.bias = -0.0008;
+      this.sun.shadow.normalBias = 0.02;
     }
     this.scene.add(this.sun);
     this.scene.add(this.sun.target);
@@ -211,7 +212,7 @@ export class Renderer {
     this.scene.add(this.rally);
 
     // particles
-    const pGeo = new THREE.BoxGeometry(1, 1, 1);
+    const pGeo = new THREE.IcosahedronGeometry(0.62, 0);
     this.particleMesh = new THREE.InstancedMesh(pGeo, new THREE.MeshLambertMaterial({ color: 0xffffff }), 800);
     this.particleMesh.frustumCulled = false;
     this.particleMesh.count = 0;
@@ -261,10 +262,11 @@ export class Renderer {
     let k = 0;
     // natural-looking ground: smooth patches of lush grass, dry grass and dirt
     // instead of a checkerboard (looks only, nothing to do with the simulation)
-    const lush = new THREE.Color(0x4c842f);
-    const dry = new THREE.Color(0x768c42);
+    const lush = new THREE.Color(0x5a963c);
+    const dry = new THREE.Color(0x85994c);
     const dirt = new THREE.Color(0x76603f);
     const sand = new THREE.Color(0xcbb68a);
+    const wetShore = new THREE.Color(0xb59f72);
     const field = (x: number, y: number) =>
       Math.sin(x * 0.11 + 1.3) * Math.cos(y * 0.09 - 0.7) * 0.5
       + Math.sin((x + y) * 0.05 + 2.1) * 0.35
@@ -273,23 +275,93 @@ export class Renderer {
       for (let x = 0; x < w; x++) {
         const t = tiles[y * w + x];
         if (t === Tile.WATER) continue;
-        const top = t === Tile.SAND ? -0.04 : 0;
-        tmpM.makeTranslation(x + 0.5, top - 0.5, y + 0.5);
-        mesh.setMatrixAt(k, tmpM);
-        const n = ((x * 73856093) ^ (y * 19349663)) >>> 0;
-        let c: THREE.Color;
-        if (t === Tile.SAND) c = sand.clone();
-        else {
-          const f = field(x, y);
-          c = lush.clone().lerp(dry, Math.min(1, Math.max(0, f * 0.9 + 0.45)));
-          if (f > 0.62) c.lerp(dirt, Math.min(1, (f - 0.62) * 3));
+        // the earth under the ground surface is only needed along the shore,
+        // where its sides show; kept well below the surface so its edges
+        // never shine through as lines
+        let shore = false;
+        for (let dy = -1; dy <= 1 && !shore; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const nx = x + dx;
+            const ny = y + dy;
+            if (nx < 0 || ny < 0 || nx >= w || ny >= h || tiles[ny * w + nx] === Tile.WATER) shore = true;
+          }
         }
-        c.offsetHSL(0, 0, ((n % 7) - 3) * 0.004);
-        mesh.setColorAt(k, c);
+        if (!shore) continue;
+        tmpM.makeTranslation(x + 0.5, -0.2 - 0.5, y + 0.5); // just under the water: shallows
+        mesh.setMatrixAt(k, tmpM);
+        mesh.setColorAt(k, wetShore);
         k++;
       }
     }
+    mesh.count = k;
     this.scene.add(mesh);
+
+    // One smooth ground surface over the whole map, painted pixel by pixel:
+    // no tile grid, soft blends between grass, dry grass, dirt and sand, and a
+    // shoreline that follows smooth curves instead of square tiles.
+    {
+      const P = this.quality === 'high' ? 8 : 4; // pixels per tile
+      const cw = w * P;
+      const ch = h * P;
+      const canvas = document.createElement('canvas');
+      canvas.width = cw;
+      canvas.height = ch;
+      const g2 = canvas.getContext('2d') as CanvasRenderingContext2D;
+      const img = g2.createImageData(cw, ch);
+      // bilinear sample of a per-tile value, centered on tiles
+      const sample = (fx: number, fy: number, val: (t: number) => number) => {
+        const gx = Math.min(w - 1.001, Math.max(0, fx - 0.5));
+        const gy = Math.min(h - 1.001, Math.max(0, fy - 0.5));
+        const x0 = Math.floor(gx);
+        const y0 = Math.floor(gy);
+        const tx = gx - x0;
+        const ty = gy - y0;
+        const v = (x: number, y: number) => val(tiles[Math.min(h - 1, y) * w + Math.min(w - 1, x)]);
+        return (v(x0, y0) * (1 - tx) + v(x0 + 1, y0) * tx) * (1 - ty) + (v(x0, y0 + 1) * (1 - tx) + v(x0 + 1, y0 + 1) * tx) * ty;
+      };
+      const isLand = (t: number) => (t === Tile.WATER ? 0 : 1);
+      const isSand = (t: number) => (t === Tile.SAND ? 1 : t === Tile.WATER ? 1 : 0);
+      const c = new THREE.Color();
+      let seed = 12345;
+      const rnd = () => {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        return seed / 4294967296;
+      };
+      for (let py = 0; py < ch; py++) {
+        const fy = (py + 0.5) / P;
+        for (let px = 0; px < cw; px++) {
+          const fx = (px + 0.5) / P;
+          const i = (py * cw + px) * 4;
+          const land = sample(fx, fy, isLand);
+          if (land < 0.5) {
+            img.data[i + 3] = 0;
+            continue;
+          }
+          const f = field(fx, fy) + Math.sin(fx * 0.9 + fy * 0.7) * 0.05;
+          c.copy(lush).lerp(dry, Math.min(1, Math.max(0, f * 0.9 + 0.45)));
+          if (f > 0.62) c.lerp(dirt, Math.min(1, (f - 0.62) * 3));
+          const sandy = Math.min(1, Math.max(0, (sample(fx, fy, isSand) - 0.25) * 1.6));
+          if (sandy > 0) c.lerp(sand, sandy);
+          // fine grain: grass blades and pebbles
+          const grain = (rnd() - 0.5) * 0.06;
+          img.data[i] = Math.max(0, Math.min(255, (c.r + grain) * 255));
+          img.data[i + 1] = Math.max(0, Math.min(255, (c.g + grain * 1.1) * 255));
+          img.data[i + 2] = Math.max(0, Math.min(255, (c.b + grain * 0.6) * 255));
+          img.data[i + 3] = 255;
+        }
+      }
+      g2.putImageData(img, 0, 0);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = this.quality === 'high' ? 4 : 1;
+      const groundMat = new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.5 });
+      this.patchFog(groundMat);
+      const ground = new THREE.Mesh(new THREE.PlaneGeometry(w, h), groundMat);
+      ground.rotation.x = -Math.PI / 2;
+      ground.position.set(w / 2, 0.002, h / 2);
+      ground.receiveShadow = true;
+      this.scene.add(ground);
+    }
 
     // small rocks, bushes and grass tufts scattered on open ground (looks only)
     {
@@ -331,8 +403,8 @@ export class Renderer {
     }
 
     // outer ground so the world does not end in sky
-    const outerMat = new THREE.MeshLambertMaterial({ color: 0x45682f });
-    this.patchFog(outerMat);
+    // land beyond the map edge: always dim, like unexplored ground (no bright strips)
+    const outerMat = new THREE.MeshLambertMaterial({ color: 0x1c2a16 });
     const outer = new THREE.Mesh(new THREE.PlaneGeometry(w + 120, h + 120), outerMat);
     outer.rotation.x = -Math.PI / 2;
     outer.position.set(w / 2, -0.9, h / 2); // below the lake bed, so it never covers water
@@ -355,7 +427,7 @@ export class Renderer {
 
   private makeKindMesh(model: Model, capacity: number): KindMesh {
     const parts: PartMesh[] = model.parts.map((part) => {
-      const geo = new THREE.BoxGeometry(part.s[0], part.s[1], part.s[2]);
+      const geo = partGeometry(part, this.quality === 'high' ? 14 : 8);
       const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
       this.patchFog(mat);
       const mesh = new THREE.InstancedMesh(geo, mat, capacity);
@@ -955,4 +1027,18 @@ function skyTexture(): THREE.Texture {
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
+}
+
+/** Geometry for one model part: boxes, or rounded shapes for barrels, wheels, heads, trees... */
+function partGeometry(part: Part, seg: number): THREE.BufferGeometry {
+  const [sx, sy, sz] = part.s;
+  switch (shapeOf(part)) {
+    case 'cyly': return new THREE.CylinderGeometry(0.5, 0.5, 1, seg).scale(sx, sy, sz);
+    case 'cylx': return new THREE.CylinderGeometry(0.5, 0.5, 1, seg).rotateZ(Math.PI / 2).scale(sx, sy, sz);
+    case 'cylz': return new THREE.CylinderGeometry(0.5, 0.5, 1, seg).rotateX(Math.PI / 2).scale(sx, sy, sz);
+    case 'sphere': return new THREE.SphereGeometry(0.5, seg, Math.max(6, seg - 4)).scale(sx, sy, sz);
+    case 'cone': return new THREE.ConeGeometry(0.5, 1, seg).scale(sx, sy, sz);
+    case 'dome': return new THREE.SphereGeometry(0.5, seg, Math.max(4, seg >> 1), 0, Math.PI * 2, 0, Math.PI / 2).scale(sx, sy * 2, sz).translate(0, -sy / 2, 0);
+    default: return new THREE.BoxGeometry(sx, sy, sz);
+  }
 }

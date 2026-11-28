@@ -1,4 +1,4 @@
-// Blocky models: every unit, building and resource is a list of boxes.
+// Models: every unit, building and resource is a list of parts (boxes, or rounded shapes).
 // Models face +z. Units stand at y=0. Buildings are centered on their footprint.
 
 export type Anim = 'legL' | 'legR' | 'arm' | 'armL' | 'wheel' | 'flag' | 'throw' | 'horseL' | 'horseR' | 'wingL' | 'wingR' | 'recoil' | 'rotor' | 'tailrotor';
@@ -13,6 +13,34 @@ export interface Part {
   r?: [number, number, number]; // static rotation (radians)
   minLevel?: number; // castle level needed to show this part
   maxLevel?: number;
+  shape?: Shape; // default: picked by shapeOf()
+}
+
+/** cyl* are cylinders along the x, y or z axis; dome is the top half of a sphere. */
+export type Shape = 'box' | 'cylx' | 'cyly' | 'cylz' | 'sphere' | 'cone' | 'dome';
+
+/**
+ * The shape of a part. Unless a model says otherwise: wheels are cylinders,
+ * heads are round, arms and legs are round, and long thin rods (gun barrels,
+ * pipes, poles, masts, trunks, logs) are cylinders along their long side.
+ */
+export function shapeOf(part: Part): Shape {
+  if (part.shape) return part.shape;
+  const [x, y, z] = part.s;
+  if (part.a === 'wheel') return 'cylx';
+  if (part.c === SKIN && Math.abs(x - y) < 0.05 && Math.abs(x - z) < 0.05) return 'sphere';
+  if ((part.a === 'legL' || part.a === 'legR' || part.a === 'armL' || part.a === 'arm') && y > x * 1.8 && y > z * 1.8) return 'cyly';
+  const dims = [x, y, z].sort((a, b) => b - a);
+  const longest = dims[0];
+  const second = dims[1];
+  if (longest >= second * 2.8 && second <= (y === longest ? 0.32 : 0.16)) {
+    if (Math.abs(x - z) < 0.06 && y === longest) return 'cyly';
+    if (Math.abs(y - z) < 0.06 && x === longest) return 'cylx';
+    if (Math.abs(x - y) < 0.06 && z === longest) return 'cylz';
+  }
+  // oil drums
+  if ((part.c === OIL || part.c === RED) && Math.abs(x - z) < 0.02 && y > x * 1.3 && y < 0.5) return 'cyly';
+  return 'box';
 }
 
 export interface Model {
@@ -110,16 +138,16 @@ function windows(n: number, width: number, y: number, z: number, h = 0.22): Part
 }
 
 const helmet = (c: number): Part[] => [
-  { s: [0.28, 0.1, 0.28], p: [0, 0.88, 0], c },
-  { s: [0.3, 0.03, 0.3], p: [0, 0.83, 0], c },
+  { s: [0.3, 0.13, 0.3], p: [0, 0.86, 0], c, shape: 'dome' },
+  { s: [0.33, 0.025, 0.33], p: [0, 0.8, 0], c, shape: 'cyly' },
 ];
 
 export const MODELS: Record<string, Model> = {
   worker: {
     headTop: [0, 0.94, 0],
     parts: human([
-      { s: [0.28, 0.1, 0.28], p: [0, 0.88, 0], c: HAZARD },
-      { s: [0.32, 0.03, 0.34], p: [0, 0.84, 0.02], c: HAZARD },
+      { s: [0.3, 0.13, 0.3], p: [0, 0.86, 0], c: HAZARD, shape: 'dome' },
+      { s: [0.34, 0.025, 0.36], p: [0, 0.8, 0.02], c: HAZARD, shape: 'cyly' },
       { s: [0.36, 0.06, 0.22], p: [0, 0.52, 0], c: 0xf97316 },
       { s: [0.04, 0.04, 0.3], p: [0.22, 0.34, 0.12], c: STEEL, a: 'arm', pivot: [0, 0.6, 0] },
       { s: [0.1, 0.06, 0.06], p: [0.22, 0.34, 0.27], c: STEEL, a: 'arm', pivot: [0, 0.6, 0] },
@@ -247,13 +275,13 @@ export const MODELS: Record<string, Model> = {
     scale: 1.1,
     parts: [
       ...tracks(0.32, 1.1),
-      { s: [0.58, 0.26, 1.04], p: [0, 0.36, 0], c: 'team' },
-      { s: [0.6, 0.06, 0.3], p: [0, 0.46, 0.44], c: 'teamDark', r: [0.35, 0, 0] },
-      { s: [0.84, 0.04, 1.12], p: [0, 0.27, 0], c: 'teamDark' },
-      { s: [0.44, 0.2, 0.5], p: [0, 0.58, -0.06], c: 'teamDark' },
-      { s: [0.16, 0.06, 0.16], p: [0.1, 0.71, -0.14], c: GUN },
+      { s: [0.58, 0.26, 1.04], p: [0, 0.36, 0], c: OLIVE },
+      { s: [0.6, 0.06, 0.3], p: [0, 0.46, 0.44], c: OLIVE_DARK, r: [0.35, 0, 0] },
+      { s: [0.84, 0.05, 1.12], p: [0, 0.27, 0], c: 'teamDark' },
+      { s: [0.56, 0.22, 0.62], p: [0, 0.59, -0.06], c: 'team', shape: 'dome' },
+      { s: [0.18, 0.06, 0.18], p: [0.1, 0.72, -0.14], c: GUN, shape: 'cyly' },
       { s: [0.08, 0.08, 0.72], p: [0, 0.6, 0.5], c: GUN, a: 'recoil', pivot: [0, 0.6, 0.18] },
-      { s: [0.12, 0.12, 0.1], p: [0, 0.6, 0.86], c: GUN, a: 'recoil', pivot: [0, 0.6, 0.18] },
+      { s: [0.12, 0.12, 0.12], p: [0, 0.6, 0.86], c: GUN, a: 'recoil', pivot: [0, 0.6, 0.18], shape: 'cylz' },
       { s: [0.02, 0.36, 0.02], p: [-0.16, 0.86, -0.24], c: GUN },
     ],
   },
@@ -337,8 +365,8 @@ export const MODELS: Record<string, Model> = {
   // ------------------------------------------------------------ aircraft (drawn high above the ground)
   scoutheli: {
     parts: [
-      { s: [0.36, 0.34, 0.46], p: [0, 0.44, 0.08], c: 'team' },
-      { s: [0.32, 0.26, 0.2], p: [0, 0.48, 0.36], c: GLASS },
+      { s: [0.4, 0.38, 0.55], p: [0, 0.44, 0.08], c: 'team', shape: 'sphere' },
+      { s: [0.34, 0.3, 0.3], p: [0, 0.48, 0.3], c: GLASS, shape: 'sphere' },
       { s: [0.1, 0.1, 0.7], p: [0, 0.48, -0.46], c: 'teamDark' },
       { s: [0.04, 0.22, 0.14], p: [0, 0.58, -0.8], c: 'team' },
       ...tailRotor(0.5, -0.8, -0.05),
@@ -352,8 +380,8 @@ export const MODELS: Record<string, Model> = {
   helicopter: {
     scale: 1.15,
     parts: [
-      { s: [0.3, 0.32, 0.8], p: [0, 0.44, 0.06], c: 'teamDark' },
-      { s: [0.22, 0.22, 0.3], p: [0, 0.58, 0.34], c: GLASS },
+      { s: [0.32, 0.34, 0.85], p: [0, 0.44, 0.06], c: 'teamDark', shape: 'sphere' },
+      { s: [0.22, 0.22, 0.32], p: [0, 0.58, 0.34], c: GLASS, shape: 'sphere' },
       { s: [0.24, 0.16, 0.22], p: [0, 0.36, 0.52], c: 'teamDark' },
       { s: [0.04, 0.04, 0.26], p: [0, 0.26, 0.62], c: GUN, a: 'recoil', pivot: [0, 0.26, 0.5] },
       { s: [0.12, 0.12, 0.8], p: [0, 0.5, -0.66], c: 'team' },
@@ -372,10 +400,10 @@ export const MODELS: Record<string, Model> = {
   jet: {
     scale: 1.35,
     parts: [
-      { s: [0.26, 0.24, 1.5], p: [0, 0.45, 0], c: 'team' },
-      { s: [0.18, 0.18, 0.34], p: [0, 0.45, 0.9], c: 'teamDark', r: [0, 0, 0.785] },
-      { s: [0.14, 0.14, 0.12], p: [0, 0.45, 1.1], c: GUN, r: [0, 0, 0.785] },
-      { s: [0.16, 0.14, 0.4], p: [0, 0.6, 0.4], c: GLASS },
+      { s: [0.26, 0.26, 1.5], p: [0, 0.45, 0], c: 'team', shape: 'cylz' },
+      { s: [0.24, 0.24, 0.4], p: [0, 0.45, 0.92], c: 'teamDark', shape: 'sphere' },
+      { s: [0.12, 0.12, 0.2], p: [0, 0.45, 1.12], c: GUN, shape: 'sphere' },
+      { s: [0.16, 0.16, 0.42], p: [0, 0.56, 0.4], c: GLASS, shape: 'sphere' },
       // swept wings
       { s: [0.9, 0.04, 0.4], p: [-0.5, 0.42, -0.06], c: 'teamDark', r: [0, 0.45, 0] },
       { s: [0.9, 0.04, 0.4], p: [0.5, 0.42, -0.06], c: 'teamDark', r: [0, -0.45, 0] },
@@ -604,14 +632,14 @@ export const MODELS: Record<string, Model> = {
   bomber: {
     scale: 1.5,
     parts: [
-      { s: [0.34, 0.32, 1.7], p: [0, 0.45, 0], c: 'team' },
-      { s: [0.26, 0.24, 0.3], p: [0, 0.48, 0.96], c: 'teamDark' },
-      { s: [0.22, 0.1, 0.22], p: [0, 0.6, 0.76], c: GLASS },
+      { s: [0.34, 0.34, 1.7], p: [0, 0.45, 0], c: 'team', shape: 'cylz' },
+      { s: [0.32, 0.32, 0.4], p: [0, 0.46, 0.86], c: 'teamDark', shape: 'sphere' },
+      { s: [0.22, 0.12, 0.26], p: [0, 0.58, 0.82], c: GLASS, shape: 'sphere' },
       { s: [2.4, 0.05, 0.42], p: [0, 0.44, 0.05], c: 'teamDark' },
-      { s: [0.12, 0.12, 0.34], p: [-0.5, 0.36, 0.14], c: GUN },
-      { s: [0.12, 0.12, 0.34], p: [-0.9, 0.36, 0.14], c: GUN },
-      { s: [0.12, 0.12, 0.34], p: [0.5, 0.36, 0.14], c: GUN },
-      { s: [0.12, 0.12, 0.34], p: [0.9, 0.36, 0.14], c: GUN },
+      { s: [0.12, 0.12, 0.34], p: [-0.5, 0.36, 0.14], c: GUN, shape: 'cylz' },
+      { s: [0.12, 0.12, 0.34], p: [-0.9, 0.36, 0.14], c: GUN, shape: 'cylz' },
+      { s: [0.12, 0.12, 0.34], p: [0.5, 0.36, 0.14], c: GUN, shape: 'cylz' },
+      { s: [0.12, 0.12, 0.34], p: [0.9, 0.36, 0.14], c: GUN, shape: 'cylz' },
       { s: [0.08, 0.08, 0.02], p: [-0.5, 0.36, 0.32], c: FIRE },
       { s: [0.08, 0.08, 0.02], p: [0.5, 0.36, 0.32], c: FIRE },
       { s: [0.9, 0.04, 0.26], p: [0, 0.48, -0.78], c: 'teamDark' },
@@ -651,12 +679,12 @@ export const MODELS: Record<string, Model> = {
   lasertower: {
     parts: [
       { s: [0.96, 0.4, 0.96], p: [0, 0.2, 0], c: 0x312e81 },
-      { s: [0.5, 1.6, 0.5], p: [0, 1.2, 0], c: 0xe5e7eb },
+      { s: [0.5, 1.6, 0.5], p: [0, 1.2, 0], c: 0xe5e7eb, shape: 'cyly' },
       { s: [0.6, 0.08, 0.6], p: [0, 0.7, 0], c: 'team' },
       { s: [0.6, 0.08, 0.6], p: [0, 1.5, 0], c: 'team' },
       { s: [0.04, 1.4, 0.04], p: [0.27, 1.2, 0.27], c: 0xe879f9 },
       { s: [0.04, 1.4, 0.04], p: [-0.27, 1.2, -0.27], c: 0xe879f9 },
-      { s: [0.5, 0.5, 0.5], p: [0, 2.25, 0], c: 0xf43f5e, a: 'rotor', pivot: [0, 2.25, 0], r: [0.6, 0, 0.6] },
+      { s: [0.5, 0.5, 0.5], p: [0, 2.25, 0], c: 0xf43f5e, a: 'rotor', pivot: [0, 2.25, 0], shape: 'sphere' },
       { s: [0.8, 0.06, 0.06], p: [0, 2.25, 0], c: 0xa855f7, a: 'rotor', pivot: [0, 2.25, 0] },
     ],
   },
@@ -713,8 +741,8 @@ export const MODELS: Record<string, Model> = {
   },
   submarine: {
     parts: [
-      { s: [0.5, 0.36, 1.6], p: [0, 0.14, 0], c: 0x334155 },
-      { s: [0.36, 0.28, 0.3], p: [0, 0.14, 0.9], c: 0x334155, r: [0.4, 0, 0] },
+      { s: [0.46, 0.4, 1.6], p: [0, 0.14, 0], c: 0x334155, shape: 'cylz' },
+      { s: [0.46, 0.4, 0.5], p: [0, 0.14, 0.8], c: 0x334155, shape: 'sphere' },
       { s: [0.52, 0.05, 1.62], p: [0, 0.2, 0], c: 'teamDark' },
       { s: [0.22, 0.36, 0.5], p: [0, 0.5, 0.1], c: 0x475569 },
       { s: [0.5, 0.04, 0.12], p: [0, 0.56, 0.14], c: 0x475569 },
@@ -752,10 +780,10 @@ export const MODELS: Record<string, Model> = {
   refinery: {
     parts: [
       { s: [1.9, 0.08, 1.9], p: [0, 0.04, 0], c: ASPHALT },
-      { s: [0.7, 1.1, 0.7], p: [-0.45, 0.6, -0.45], c: 0xd6d3d1 },
-      { s: [0.72, 0.08, 0.72], p: [-0.45, 0.9, -0.45], c: 'team' },
-      { s: [0.6, 0.8, 0.6], p: [0.45, 0.45, -0.45], c: 0xd6d3d1 },
-      { s: [0.62, 0.08, 0.62], p: [0.45, 0.7, -0.45], c: 'team' },
+      { s: [0.7, 1.1, 0.7], p: [-0.45, 0.6, -0.45], c: 0xd6d3d1, shape: 'cyly' },
+      { s: [0.72, 0.08, 0.72], p: [-0.45, 0.9, -0.45], c: 'team', shape: 'cyly' },
+      { s: [0.6, 0.8, 0.6], p: [0.45, 0.45, -0.45], c: 0xd6d3d1, shape: 'cyly' },
+      { s: [0.62, 0.08, 0.62], p: [0.45, 0.7, -0.45], c: 'team', shape: 'cyly' },
       { s: [0.16, 1.8, 0.16], p: [0.55, 0.9, 0.5], c: 0x57534e },
       { s: [0.22, 0.14, 0.22], p: [0.55, 1.86, 0.5], c: FIRE, a: 'flag', pivot: [0.55, 1.8, 0.5] },
       { s: [1.3, 0.08, 0.08], p: [0, 0.3, 0.1], c: 0x94a3b8 },
@@ -800,26 +828,25 @@ export const MODELS: Record<string, Model> = {
   tree: {
     // leafy broadleaf tree
     parts: [
-      { s: [0.2, 0.6, 0.2], p: [0, 0.3, 0], c: 0x5a4632 },
-      { s: [0.9, 0.5, 0.9], p: [0, 0.8, 0], c: 0x3f6b2a },
-      { s: [0.7, 0.45, 0.7], p: [0.1, 1.2, -0.05], c: 0x4b7a31 },
-      { s: [0.45, 0.3, 0.45], p: [-0.08, 1.5, 0.06], c: 0x568a38 },
+      { s: [0.18, 0.7, 0.18], p: [0, 0.35, 0], c: 0x5a4632, shape: 'cyly' },
+      { s: [1.0, 0.75, 1.0], p: [0, 0.95, 0], c: 0x3f6b2a, shape: 'sphere' },
+      { s: [0.7, 0.6, 0.7], p: [0.2, 1.3, -0.1], c: 0x4b7a31, shape: 'sphere' },
+      { s: [0.6, 0.5, 0.6], p: [-0.22, 1.2, 0.15], c: 0x456f2d, shape: 'sphere' },
     ],
   },
   tree_pine: {
     parts: [
-      { s: [0.16, 0.5, 0.16], p: [0, 0.25, 0], c: 0x4a3828 },
-      { s: [0.9, 0.35, 0.9], p: [0, 0.6, 0], c: 0x24492b },
-      { s: [0.7, 0.35, 0.7], p: [0, 0.92, 0], c: 0x2b5532 },
-      { s: [0.5, 0.35, 0.5], p: [0, 1.24, 0], c: 0x2f5e37 },
-      { s: [0.28, 0.35, 0.28], p: [0, 1.55, 0], c: 0x356a3d },
+      { s: [0.14, 0.5, 0.14], p: [0, 0.25, 0], c: 0x4a3828, shape: 'cyly' },
+      { s: [0.95, 0.7, 0.95], p: [0, 0.75, 0], c: 0x24492b, shape: 'cone' },
+      { s: [0.75, 0.65, 0.75], p: [0, 1.15, 0], c: 0x2b5532, shape: 'cone' },
+      { s: [0.5, 0.6, 0.5], p: [0, 1.55, 0], c: 0x2f5e37, shape: 'cone' },
     ],
   },
   tree_round: {
     parts: [
-      { s: [0.18, 0.5, 0.18], p: [0, 0.25, 0], c: 0x6b5a46 },
-      { s: [0.8, 0.8, 0.8], p: [0, 0.95, 0], c: 0x5d7f33, r: [0, 0.4, 0] },
-      { s: [0.55, 0.55, 0.55], p: [0.15, 1.3, 0.1], c: 0x6b8f3a, r: [0, 0.8, 0] },
+      { s: [0.13, 0.75, 0.13], p: [0, 0.37, 0], c: 0xd6d0c4, shape: 'cyly' },
+      { s: [0.6, 0.9, 0.6], p: [0, 1.15, 0], c: 0x6b8f3a, shape: 'sphere' },
+      { s: [0.4, 0.5, 0.4], p: [0.12, 1.55, 0.05], c: 0x789c42, shape: 'sphere' },
     ],
   },
   goldmine: {
