@@ -124,7 +124,7 @@ function playEventSounds(g: GameSession, r: Renderer, events: import('@mini/shar
     switch (ev.e) {
       case 'attack':
         if (!g.visibleAt(ev.x, ev.y) && !g.visibleAt(ev.tx, ev.ty)) break;
-        sfx(ev.kind === 'lasertank' || ev.kind === 'lasertower' ? 'laser' : (ev.kind === 'bomber' || ev.kind === 'mortar' || ev.kind === 'artillery' || ev.kind === 'rocketlauncher' || ev.kind === 'battleship' || ev.kind === 'missiletower' || ev.kind === 'tank') ? 'boom' : ev.ranged ? 'arrow' : 'sword', vol(ev.x, ev.y) * 0.7);
+        sfx(ev.kind === 'lasertank' || ev.kind === 'lasertower' ? 'laser' : (ev.kind === 'landmine' || ev.kind === 'bazooka' || ev.kind === 'submarine' || ev.kind === 'bomber' || ev.kind === 'mortar' || ev.kind === 'artillery' || ev.kind === 'rocketlauncher' || ev.kind === 'battleship' || ev.kind === 'missiletower' || ev.kind === 'tank') ? 'boom' : ev.ranged ? 'arrow' : 'sword', vol(ev.x, ev.y) * 0.7);
         break;
       case 'death':
         if (ev.building) sfx('collapse', Math.max(0.4, vol(ev.x, ev.y)));

@@ -21,11 +21,11 @@ It is a modern remake of [MiniEmpire](https://github.com/nekopapez/miniempire) a
 | Where | Units |
 |---|---|
 | 🏢 Headquarters | 👷 Engineer |
-| 🎖️ Barracks | 🪖 Rifleman (shoots 3 tiles, beats jeeps), 🎯 Sniper (shoots 8 tiles, beats riflemen) |
+| 🎖️ Barracks | 🪖 Rifleman (shoots 3 tiles, beats jeeps), 🎯 Sniper (shoots 8 tiles, beats riflemen), 🧨 Bazooka Soldier (beats tanks), 🩺 Medic (heals soldiers) |
 | 🅿️ Motor Pool | 🚙 Jeep (beats snipers) |
 | 🏭 War Factory | 🚚 Demolition Truck, 📡 Anti-Air Truck, 🛡️ Tank, 💥 Mortar Team, 🎇 Artillery, 🚀 Rocket Launcher |
-| ⚓ Naval Yard | 🛥️ Landing Craft, 🚤 Patrol Boat, 🚢 Destroyer, 🌊 Torpedo Boat, ⛴️ Battleship |
-| 🛫 Airfield | 🚁 Scout Helicopter, 🚁 Attack Helicopter, ✈️ Fighter Jet, 🛩️ Bomber Plane, 🦇 Stealth Fighter |
+| ⚓ Naval Yard | 🛥️ Landing Craft, 🚤 Patrol Boat, 🚢 Destroyer, 🌊 Torpedo Boat, 🐋 Submarine (only attacks ships), ⛴️ Battleship |
+| 🛫 Airfield | 🛸 Recon Drone, 🚁 Scout Helicopter, 🚁 Attack Helicopter, ✈️ Fighter Jet, 🛩️ Bomber Plane, 🦇 Stealth Fighter |
 
 ### Secret weapon
 
@@ -36,6 +36,16 @@ build menu): up to 10 of each per game. They cost 100 wood + 100 oil, have 300 h
 run out of shots: they zap one enemy for 50 damage every 2 seconds.
 Soldiers and engineers have 50 health, so one zap takes out one person.
 Everyone else never sees them.
+
+### Other buildings
+
+| Building | What it does |
+|---|---|
+| 🏥 Field Hospital | Heals all your hurt soldiers and vehicles nearby |
+| 🛰️ Radar Station | Sees 24 tiles around it |
+| ⛽ Oil Refinery / 🪓 Lumber Mill | Makes 8 oil / 8 wood every 5 seconds on its own |
+| 🛖 Bunker | Very tough (1600 health) and shoots |
+| 💣 Landmine | Invisible to enemies, does not block anyone, explodes for 120 damage around it |
 
 Internally the headquarters is still the `castle` entity kind and oil is the `gold` resource,
 so the simulation, bots and network code stay identical to MiniEmpire's.

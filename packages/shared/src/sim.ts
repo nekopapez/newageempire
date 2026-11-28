@@ -63,7 +63,7 @@ function spawnStatic(s: GameState, kind: string, owner: number, tx: number, ty: 
     e.maxHp = 1;
   }
   addEntity(s, e);
-  setOcc(s, e, e.id);
+  if (!bd?.walkable) setOcc(s, e, e.id); // landmines do not block movement
   return e;
 }
 
@@ -224,6 +224,11 @@ export function canPlace(s: GameState, owner: number, kind: string, tx: number, 
       }
     }
     if (water < 2) return false;
+  }
+  // landmines do not block movement, so check for them separately
+  for (const m of s.entities) {
+    if (m.dead || !BUILDINGS[m.kind]?.walkable) continue;
+    if (m.tileX >= tx && m.tileX < tx + d.size && m.tileY >= ty && m.tileY < ty + d.size) return false;
   }
   void owner;
   return true;
@@ -453,8 +458,10 @@ function canTarget(s: GameState, e: Entity, t: Entity): boolean {
   if (t.dead || t.inside) return false;
   if (!areEnemies(s, e.owner, t.owner)) return false;
   const targetIsBuilding = t.kind in BUILDINGS;
+  if (BUILDINGS[t.kind]?.hidden) return false; // landmines cannot be seen
   if (d.buildingsOnly && !targetIsBuilding) return false;
   const tn = UNITS[t.kind]?.naval ?? false;
+  if (d.shipsOnly && !tn) return false;
   // melee land units cannot reach boats; boats cannot melee
   if (tn && !d.naval && !d.air && d.range <= FP) return false;
   // only flyers and ranged attackers (not catapults or cannons) can hit flyers
@@ -851,6 +858,11 @@ function unloadAll(s: GameState, t: Entity): void {
 function updateBuilding(s: GameState, b: Entity, d: BuildingDef): void {
   if (!b.done || b.owner < 0) return;
   const p = s.players[b.owner];
+  if ((d.income.wood > 0 || d.income.gold > 0) && s.tick % 100 === 0) {
+    p.wood += d.income.wood;
+    p.gold += d.income.gold;
+    p.stats.gathered += d.income.wood + d.income.gold;
+  }
   if (b.queue.length > 0) {
     const item = b.queue[0];
     if (item.startsWith(TECH_PREFIX)) {
@@ -906,7 +918,34 @@ function updateBuilding(s: GameState, b: Entity, d: BuildingDef): void {
       if (t && distToEdge(b.x, b.y, t) <= range) {
         hit(s, b, t, statAtk(s, b.owner, b.kind), d.bonus, true, d.splash, d.splashFull);
         b.cooldown = d.cooldown;
+        if (d.explodes) {
+          b.hp = 0;
+          b.dead = true;
+        }
       }
+    }
+  }
+}
+
+const PEOPLE = ['worker', 'infantry', 'sniper'];
+
+/** Medics and field hospitals heal hurt friendly ground units near them, once a second. */
+function healNearby(s: GameState): void {
+  for (const h of s.entities) {
+    if (h.dead || h.inside || h.owner < 0) continue;
+    const ud = UNITS[h.kind];
+    const bd = BUILDINGS[h.kind];
+    const d = ud ?? bd;
+    if (!d || d.heal <= 0 || (bd && !h.done)) continue;
+    for (const o of s.entities) {
+      if (o === h || o.dead || o.inside || o.hp >= o.maxHp) continue;
+      const od = UNITS[o.kind];
+      if (!od || od.air || od.naval) continue;
+      if (d.healPeopleOnly && !PEOPLE.includes(od.armor)) continue;
+      if (!areFriends(s, h.owner, o.owner)) continue;
+      if (distToEdge(o.x, o.y, h) > d.healRange) continue;
+      o.hp = Math.min(o.maxHp, o.hp + d.heal);
+      s.events.push({ e: 'heal', id: o.id, x: o.x, y: o.y });
     }
   }
 }
@@ -1049,7 +1088,7 @@ function processDeaths(s: GameState): void {
     if (!e.dead) continue;
     any = true;
     s.byId.delete(e.id);
-    if (e.size > 0) setOcc(s, e, 0);
+    if (e.size > 0 && !BUILDINGS[e.kind]?.walkable) setOcc(s, e, 0);
     if (e.owner >= 0) {
       const p = s.players[e.owner];
       if (e.kind in UNITS) p.stats.lost++;
@@ -1433,6 +1472,7 @@ export function step(s: GameState): void {
       }
     }
   }
+  if (s.tick % 20 === 0) healNearby(s);
   buildIndex(s);
   separate(s);
   processDeaths(s);

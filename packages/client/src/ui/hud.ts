@@ -284,8 +284,10 @@ export class Hud {
         <p>🏘️ Build <b>housing</b> to grow your army. Upgrade your headquarters to unlock jeeps, tanks, trucks and mortars.</p>
         <h3>Who beats who</h3>
         <p>🪖 Rifleman beats 🚙 Jeep<br>🚙 Jeep beats 🎯 Sniper<br>🎯 Sniper beats 🪖 Rifleman<br>🛡️ Tanks smash vehicles and buildings, but cannot hit aircraft<br>🚚 Demolition trucks, 💥 mortars, 🎇 artillery and 🚀 rocket launchers smash buildings<br>🏯 Fortress Walls are tall and super strong: hide behind them!</p>
+        <h3>Handy stuff</h3>
+        <p>🩺 Medics and 🏥 field hospitals heal your hurt units · ⛽ oil refineries and 🪓 lumber mills make resources on their own · 🛰️ radar stations see far · 💣 landmines are invisible to enemies and go BOOM · 🧨 bazooka soldiers wreck tanks · 🐋 submarines hunt ships</p>
         <h3>Aircraft</h3>
-        <p>🚁 Helicopters, ✈️ fighter jets, 🛩️ bombers and 🦇 stealth fighters fly over water and walls. Only snipers, towers, ships, other aircraft and especially 📡 anti-air trucks can hit them.</p>
+        <p>🛸 Drones, 🚁 helicopters, ✈️ fighter jets, 🛩️ bombers and 🦇 stealth fighters fly over water and walls. Only snipers, towers, ships, other aircraft and especially 📡 anti-air trucks can hit them.</p>
         <h3>Upgrades</h3>
         <p>Click your 🏢 headquarters, 🔧 armory, 🏭 war factory, ⚓ naval yard or 🛫 airfield to research stronger soldiers, engineers, ships and aircraft.</p>
         <h3>Alliances</h3>

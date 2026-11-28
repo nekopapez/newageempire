@@ -22,7 +22,7 @@ export function secretLeft(p: { secret: boolean; laserTanks: number; laserTowers
   return 1 << 30; // no limit
 }
 
-export type ArmorClass = 'worker' | 'infantry' | 'sniper' | 'cavalry' | 'siege' | 'ship' | 'air' | 'building';
+export type ArmorClass = 'worker' | 'infantry' | 'sniper' | 'cavalry' | 'armored' | 'siege' | 'ship' | 'air' | 'building';
 
 export interface Cost {
   wood: number;
@@ -59,6 +59,10 @@ export interface UnitDef {
   radius: number; // fixed-point body radius
   splashFull: boolean; // splash hits nearby enemies for full damage instead of half
   secret: boolean; // only the player picked for the secret weapon can make it
+  heal: number; // health given to each hurt friendly unit nearby, every second
+  healRange: number; // fixed-point
+  healPeopleOnly: boolean; // medics heal people, not vehicles
+  shipsOnly: boolean; // can only attack ships (submarine torpedoes)
 }
 
 export interface BuildingDef {
@@ -87,6 +91,13 @@ export interface BuildingDef {
   tower: boolean; // affected by tower upgrades
   splashFull: boolean;
   secret: boolean;
+  heal: number; // health given to each hurt friendly ground unit nearby, every second
+  healRange: number;
+  healPeopleOnly: boolean;
+  income: Cost; // produced every 5 seconds once built (refinery, lumber mill)
+  explodes: boolean; // blows up (destroying itself) the first time it attacks: landmines
+  hidden: boolean; // enemies never see it and cannot attack it
+  walkable: boolean; // does not block movement: units walk over it
 }
 
 function unit(u: Partial<UnitDef> & Pick<UnitDef, 'kind' | 'name' | 'icon' | 'desc' | 'hp' | 'speed' | 'armor' | 'cost' | 'trainTime'>): UnitDef {
@@ -111,6 +122,10 @@ function unit(u: Partial<UnitDef> & Pick<UnitDef, 'kind' | 'name' | 'icon' | 'de
     radius: 300,
     splashFull: false,
     secret: false,
+    heal: 0,
+    healRange: 0,
+    healPeopleOnly: false,
+    shipsOnly: false,
     ...u,
   };
 }
@@ -134,6 +149,13 @@ function building(b: Partial<BuildingDef> & Pick<BuildingDef, 'kind' | 'name' | 
     tower: false,
     splashFull: false,
     secret: false,
+    heal: 0,
+    healRange: 0,
+    healPeopleOnly: false,
+    income: { wood: 0, gold: 0 },
+    explodes: false,
+    hidden: false,
+    walkable: false,
     ...b,
   };
 }
@@ -189,8 +211,8 @@ export const UNITS: Record<string, UnitDef> = {
   }),
   tank: unit({
     kind: 'tank', name: 'Tank', icon: '🛡️', desc: 'Heavy armor and a big cannon. Great vs vehicles and buildings. Cannot hit aircraft.',
-    hp: 260, speed: 72, armor: 'cavalry', atk: 30, range: 6 * 1024, cooldown: 50, armorPts: 3, splash: 600, noAir: true,
-    bonus: { cavalry: 150, building: 150 }, cost: { wood: 140, gold: 80 }, trainTime: 420, level: 2, pop: 3, radius: 450,
+    hp: 260, speed: 72, armor: 'armored', atk: 30, range: 6 * 1024, cooldown: 50, armorPts: 3, splash: 600, noAir: true,
+    bonus: { cavalry: 150, armored: 150, building: 150 }, cost: { wood: 140, gold: 80 }, trainTime: 420, level: 2, pop: 3, radius: 450,
   }),
   artillery: unit({
     kind: 'artillery', name: 'Artillery', icon: '🎇', desc: 'Huge long-range gun. Hits headquarters from very far.',
@@ -252,10 +274,32 @@ export const UNITS: Record<string, UnitDef> = {
     bonus: { air: 200 }, cost: { wood: 120, gold: 160 }, trainTime: 450, level: 3, pop: 3, radius: 500,
   }),
 
+  // ---- more units
+  bazooka: unit({
+    kind: 'bazooka', name: 'Bazooka Soldier', icon: '🧨', desc: 'Fires rockets that wreck tanks, trucks and boats. Cannot hit aircraft.',
+    hp: 50, speed: 75, armor: 'infantry', atk: 22, range: 4 * 1024, cooldown: 45, sight: 8, noAir: true,
+    bonus: { armored: 300, cavalry: 200, siege: 200, ship: 150 }, cost: { wood: 40, gold: 60 }, trainTime: 300, level: 2,
+  }),
+  medic: unit({
+    kind: 'medic', name: 'Medic', icon: '🩺', desc: 'Heals hurt soldiers and engineers near them. Does not fight.',
+    hp: 50, speed: 85, armor: 'infantry', cost: { wood: 30, gold: 50 }, trainTime: 260,
+    heal: 4, healRange: 3 * 1024, healPeopleOnly: true,
+  }),
+  drone: unit({
+    kind: 'drone', name: 'Recon Drone', icon: '🛸', desc: 'Tiny, super fast flying scout that sees very far. Weak gun.',
+    hp: 60, speed: 190, armor: 'air', air: true, atk: 4, range: 3 * 1024, cooldown: 20, sight: 14,
+    cost: { wood: 30, gold: 40 }, trainTime: 160, level: 2, radius: 250,
+  }),
+  submarine: unit({
+    kind: 'submarine', name: 'Submarine', icon: '🐋', desc: 'Sneaks underwater and fires torpedoes. Only attacks ships, but hits them hard.',
+    hp: 220, speed: 100, armor: 'ship', naval: true, atk: 40, range: 5 * 1024, cooldown: 60, sight: 8, shipsOnly: true, noAir: true,
+    bonus: { ship: 150 }, cost: { wood: 150, gold: 120 }, trainTime: 480, level: 2, pop: 2, radius: 450,
+  }),
+
   // ---- secret: only for players who know the secret code
   lasertank: unit({
     kind: 'lasertank', name: 'Super Laser Tank', icon: '⚡', desc: 'SECRET! Never runs out: zaps one enemy for 50 damage every 2 seconds. Up to 10 per game.',
-    hp: 300, speed: 160, armor: 'cavalry', atk: 50, range: 9 * 1024, cooldown: 40, sight: 11,
+    hp: 300, speed: 160, armor: 'armored', atk: 50, range: 9 * 1024, cooldown: 40, sight: 11,
     armorPts: 4, cost: { wood: 100, gold: 100 }, trainTime: 200, radius: 420, secret: true,
   }),
 };
@@ -275,8 +319,8 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     size: 2, hp: 600, cost: { wood: 60, gold: 0 }, buildTime: 280, dropoff: true,
   }),
   barracks: building({
-    kind: 'barracks', name: 'Barracks', icon: '🎖️', desc: 'Trains riflemen and snipers.',
-    size: 3, hp: 1200, cost: { wood: 120, gold: 0 }, buildTime: 500, trains: ['rifleman', 'sniper'],
+    kind: 'barracks', name: 'Barracks', icon: '🎖️', desc: 'Trains riflemen, snipers, bazooka soldiers and medics.',
+    size: 3, hp: 1200, cost: { wood: 120, gold: 0 }, buildTime: 500, trains: ['rifleman', 'sniper', 'bazooka', 'medic'],
   }),
   motorpool: building({
     kind: 'motorpool', name: 'Motor Pool', icon: '🅿️', desc: 'Builds jeeps.',
@@ -289,7 +333,7 @@ export const BUILDINGS: Record<string, BuildingDef> = {
   }),
   dock: building({
     kind: 'dock', name: 'Naval Yard', icon: '⚓', desc: 'Builds boats. Must touch water.',
-    size: 3, hp: 1000, cost: { wood: 120, gold: 0 }, buildTime: 450, trains: ['transport', 'patrolboat', 'destroyer', 'torpedoboat', 'battleship'],
+    size: 3, hp: 1000, cost: { wood: 120, gold: 0 }, buildTime: 450, trains: ['transport', 'patrolboat', 'destroyer', 'torpedoboat', 'submarine', 'battleship'],
     needsWater: true,
   }),
   armory: building({
@@ -298,7 +342,7 @@ export const BUILDINGS: Record<string, BuildingDef> = {
   }),
   airfield: building({
     kind: 'airfield', name: 'Airfield', icon: '🛫', desc: 'Builds helicopters, fighter jets, bombers and stealth fighters!',
-    size: 3, hp: 1300, cost: { wood: 200, gold: 150 }, buildTime: 650, trains: ['scoutheli', 'helicopter', 'jet', 'bomber', 'stealthjet'], level: 2,
+    size: 3, hp: 1300, cost: { wood: 200, gold: 150 }, buildTime: 650, trains: ['drone', 'scoutheli', 'helicopter', 'jet', 'bomber', 'stealthjet'], level: 2,
   }),
   tower: building({
     kind: 'tower', name: 'Guard Tower', icon: '🗼', desc: 'Shoots at enemies, even aircraft.',
@@ -323,6 +367,32 @@ export const BUILDINGS: Record<string, BuildingDef> = {
   wall: building({
     kind: 'wall', name: 'Concrete Wall', icon: '🧱', desc: 'Blocks enemies.',
     size: 1, hp: 450, cost: { wood: 6, gold: 0 }, buildTime: 50, sight: 2,
+  }),
+  hospital: building({
+    kind: 'hospital', name: 'Field Hospital', icon: '🏥', desc: 'Heals all your hurt soldiers and vehicles nearby.',
+    size: 2, hp: 900, cost: { wood: 120, gold: 60 }, buildTime: 400, heal: 4, healRange: 5 * 1024,
+  }),
+  radar: building({
+    kind: 'radar', name: 'Radar Station', icon: '🛰️', desc: 'Sees a huge area of the map around it.',
+    size: 2, hp: 600, cost: { wood: 100, gold: 100 }, buildTime: 400, sight: 24, level: 2,
+  }),
+  refinery: building({
+    kind: 'refinery', name: 'Oil Refinery', icon: '⛽', desc: 'Makes 8 oil every 5 seconds all by itself.',
+    size: 2, hp: 900, cost: { wood: 200, gold: 0 }, buildTime: 500, income: { wood: 0, gold: 8 }, level: 2,
+  }),
+  lumbermill: building({
+    kind: 'lumbermill', name: 'Lumber Mill', icon: '🪓', desc: 'Makes 8 wood every 5 seconds all by itself.',
+    size: 2, hp: 900, cost: { wood: 50, gold: 120 }, buildTime: 500, income: { wood: 8, gold: 0 }, level: 2,
+  }),
+  bunker: building({
+    kind: 'bunker', name: 'Bunker', icon: '🛖', desc: 'Super tough concrete bunker with soldiers inside who shoot.',
+    size: 1, hp: 1600, cost: { wood: 120, gold: 60 }, buildTime: 420, atk: 12, range: 5 * 1024,
+    cooldown: 18, sight: 7, level: 2, tower: true,
+  }),
+  landmine: building({
+    kind: 'landmine', name: 'Landmine', icon: '💣', desc: 'Hidden from enemies. BOOM when an enemy drives or walks over it!',
+    size: 1, hp: 50, cost: { wood: 20, gold: 30 }, buildTime: 60, atk: 120, range: 700, cooldown: 1, sight: 2,
+    splash: 1300, splashFull: true, explodes: true, hidden: true, walkable: true, antiAir: false,
   }),
   bigwall: building({
     kind: 'bigwall', name: 'Fortress Wall', icon: '🏯', desc: 'Super tall, super strong wall. Hide behind it!',
@@ -361,7 +431,8 @@ export const UPGRADE_ITEM = '@upgrade';
 
 export const BUILD_MENU = [
   'house', 'storehouse', 'barracks', 'armory', 'dock', 'motorpool', 'factory', 'airfield',
-  'tower', 'aatower', 'mgnest', 'missiletower', 'wall', 'bigwall', 'gate', 'lasertower',
+  'hospital', 'radar', 'refinery', 'lumbermill', 'tower', 'bunker', 'aatower', 'mgnest', 'missiletower', 'landmine',
+  'wall', 'bigwall', 'gate', 'lasertower',
 ];
 
 // ---------------------------------------------------------------- research
@@ -407,7 +478,7 @@ export const TECHS: TechDef[] = [
   { id: 'armor', name: 'Body Armor', icon: '🦺', desc: 'Soldiers take less damage from every hit.', at: 'armory', levels: 3,
     cost: { wood: 50, gold: 90 }, time: 550, castleLevel: 1, effects: [{ stat: 'armor', amount: 1, who: isSoldier }] },
   { id: 'barding', name: 'Reinforced Plating', icon: '🔩', desc: 'Jeeps and tanks get more health.', at: 'armory', levels: 2,
-    cost: { wood: 60, gold: 100 }, time: 500, castleLevel: 2, effects: [{ stat: 'hpPct', amount: 20, who: (k) => UNITS[k]?.armor === 'cavalry' }] },
+    cost: { wood: 60, gold: 100 }, time: 500, castleLevel: 2, effects: [{ stat: 'hpPct', amount: 20, who: (k) => UNITS[k]?.armor === 'cavalry' || UNITS[k]?.armor === 'armored' }] },
   { id: 'siegecraft', name: 'Heavy Engineering', icon: '⚙️', desc: 'Trucks, mortars and artillery hit harder and are sturdier.', at: 'factory', levels: 2,
     cost: { wood: 120, gold: 100 }, time: 600, castleLevel: 2,
     effects: [{ stat: 'atkPct', amount: 15, who: isSiege }, { stat: 'hpPct', amount: 15, who: isSiege }] },

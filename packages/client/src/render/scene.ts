@@ -88,12 +88,13 @@ const SHOT: Record<string, ShotStyle> = {
   rocketlauncher: 'fire', battleship: 'cannon', missiletower: 'fire', tank: 'cannon', destroyer: 'cannon',
   jet: 'fire', helicopter: 'fire', torpedoboat: 'fire', bomber: 'rock', stealthjet: 'bolt',
   lasertank: 'laser', lasertower: 'laser',
+  bazooka: 'fire', submarine: 'bolt', landmine: 'cannon',
 };
 
 const BUILDING_HEIGHT: Record<string, number> = {
   castle: 1.4, tower: 2.1, barracks: 1.4, motorpool: 1.3, factory: 1.6, house: 1.3, storehouse: 1.0,
   dock: 1.0, wall: 1.1, gate: 1.4, tree: 1.5, goldmine: 1.1,
-  bigwall: 2.4, lasertower: 2.25, armory: 1.0, airfield: 1.7, aatower: 1.2, mgnest: 0.85, missiletower: 1.3,
+  bigwall: 2.4, lasertower: 2.25, hospital: 1.2, radar: 2.2, refinery: 1.6, lumbermill: 1.2, bunker: 0.7, landmine: 0.1, armory: 1.0, airfield: 1.7, aatower: 1.2, mgnest: 0.85, missiletower: 1.3,
 };
 
 export function teamColor(hex: number, variant: 'team' | 'teamDark' | 'teamLight'): THREE.Color {
@@ -457,6 +458,11 @@ export class Renderer {
     const w = s.map.w;
     const seen = (x: number, y: number) => !vm.fogEnabled || vm.vis[Math.floor(y / FP) * w + Math.floor(x / FP)] === 2;
     for (const ev of events) {
+      if (ev.e === 'heal') {
+        // little green sparkles on healed units (only some of them, to keep it light)
+        if (seen(ev.x, ev.y) && (ev.id + Math.floor(this.time)) % 2 === 0) this.burst(ev.x / FP, 1.0, ev.y / FP, 3, 0x4ade80, 0.8, 0.07, 0.6, -1.5);
+        continue;
+      }
       if (ev.e === 'attack') {
         const st = this.anim.get(ev.from);
         if (st) {
@@ -553,6 +559,7 @@ export class Renderer {
       const tile = Math.floor(e.y / FP) * w + Math.floor(e.x / FP);
       const v = vm.fogEnabled ? vm.vis[tile] : 2;
       const friendly = e.owner >= 0 && friendOf(e.owner);
+      if (!friendly && BUILDINGS[e.kind]?.hidden && vm.me >= 0) continue; // enemy landmines stay invisible
       if (vm.fogEnabled && !friendly) {
         if (ud && v < 2) continue;
         if (!ud && v === 0) continue;
@@ -597,7 +604,7 @@ export class Renderer {
       }
 
       let y = 0;
-      if (ud?.naval) y = -0.08 + Math.sin(this.time * 2 + e.id) * 0.03;
+      if (ud?.naval) y = (e.kind === 'submarine' ? -0.3 : -0.08) + Math.sin(this.time * 2 + e.id) * 0.03;
       else if (ud?.air) y = FLY_HEIGHT + Math.sin(this.time * 2.2 + e.id) * 0.12;
       else if (ud) y = Math.abs(Math.sin(st.phase)) * 0.04 * st.moving;
       let sy = 1;

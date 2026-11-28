@@ -231,6 +231,7 @@ export class GameSession implements ViewModel {
     if (!this.fogEnabled) return true;
     const i = Math.floor(e.y / FP) * this.state.map.w + Math.floor(e.x / FP);
     if (e.owner >= 0 && this.me >= 0 && areFriends(this.state, e.owner, this.me)) return true;
+    if (BUILDINGS[e.kind]?.hidden) return false; // enemy landmines
     return UNITS[e.kind] ? this.vis[i] === 2 : this.vis[i] > 0;
   }
 

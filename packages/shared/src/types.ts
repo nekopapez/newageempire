@@ -113,6 +113,7 @@ export type GameEvent =
   | { e: 'attack'; from: number; to: number; ranged: boolean; kind: string; x: number; y: number; tx: number; ty: number }
   | { e: 'death'; id: number; kind: string; owner: number; x: number; y: number; building: boolean }
   | { e: 'built'; id: number; owner: number }
+  | { e: 'heal'; id: number; x: number; y: number }
   | { e: 'trained'; id: number; owner: number }
   | { e: 'levelup'; owner: number; level: number }
   | { e: 'research'; owner: number; tech: string; level: number }
