@@ -126,6 +126,7 @@ describe('flyers', () => {
     const s = game();
     const w = s.map.w;
     const d = spawn(s, 'jet', 0, 8, 8);
+    d.fuel = 1 << 20; // a full tank for the long trip (fuel has its own test)
     const target = (w - 9) * FP;
     cmd(s, 0, { t: 'move', ids: [d.id], x: target, y: target });
     let overWater = false;

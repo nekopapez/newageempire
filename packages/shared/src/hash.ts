@@ -79,6 +79,9 @@ export function hashState(s: GameState): number {
     for (const q of e.queue) h.str(q);
     h.int(e.queueTime);
     h.int(e.amount);
+    h.int(e.ammo);
+    h.int(e.fuel);
+    h.bool(e.refuel);
   }
   return h.h >>> 0;
 }

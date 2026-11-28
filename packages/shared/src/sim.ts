@@ -29,6 +29,7 @@ export function newEntity(id: number, kind: string, owner: number, x: number, y:
     path: [], pathIdx: 0, repathAt: 0, cooldown: 0,
     carryRes: 0, carryAmt: 0, gatherTimer: 0, lastResKind: '', lastResId: 0,
     inside: 0, cargo: [], scanAt: 0, autoTarget: false,
+    ammo: UNITS[kind]?.ammo ?? 0, fuel: UNITS[kind]?.fuel ?? 0, refuel: false,
     tileX: 0, tileY: 0, size: 0, progress: 0, done: true,
     queue: [], queueTime: 0, rallyX: -1, rallyY: -1, amount: 0,
   };
@@ -351,15 +352,18 @@ function moveAlong(s: GameState, e: Entity): boolean {
   // other around and might otherwise never touch the exact tile center.
   const isFinal = e.pathIdx === e.path.length - 1;
   const reach = isFinal ? 320 : 440;
-  if (dist <= d.speed) {
+  // ground units move 35% faster on roads
+  const onRoad = !d.air && !d.naval && s.map.tiles[tileOf(s, e.x, e.y)] === Tile.ROAD;
+  const speed = onRoad ? idiv(d.speed * 135, 100) : d.speed;
+  if (dist <= speed) {
     e.x = nx;
     e.y = ny;
     e.pathIdx++;
   } else if (dist <= reach) {
     e.pathIdx++;
   } else {
-    e.x += idiv(dx * d.speed, dist);
-    e.y += idiv(dy * d.speed, dist);
+    e.x += idiv(dx * speed, dist);
+    e.y += idiv(dy * speed, dist);
   }
   return e.pathIdx >= e.path.length;
 }
@@ -476,12 +480,30 @@ function buildingCanTarget(bd: BuildingDef, t: Entity): boolean {
   return true;
 }
 
-function damage(s: GameState, attacker: Entity, atk: number, bonus: UnitDef['bonus'], t: Entity): void {
+/** People standing right next to a tree, a wall or a building are in cover. */
+function inCover(s: GameState, t: Entity): boolean {
+  const w = s.map.w;
+  const cx = toTile(t.x);
+  const cy = toTile(t.y);
+  for (let y = cy - 1; y <= cy + 1; y++) {
+    for (let x = cx - 1; x <= cx + 1; x++) {
+      if ((x === cx && y === cy) || x < 0 || y < 0 || x >= w || y >= s.map.h) continue;
+      if (s.occ[y * w + x] !== 0) return true;
+    }
+  }
+  return false;
+}
+
+const PEOPLE_ARMOR = ['worker', 'infantry', 'sniper'];
+
+function damage(s: GameState, attacker: Entity, atk: number, bonus: UnitDef['bonus'], t: Entity, ranged = false): void {
   if (t.dead) return;
   const armor = t.kind in BUILDINGS ? 'building' : UNITS[t.kind]?.armor;
   let dmg = atk;
   const b = armor ? bonus[armor] : undefined;
   if (b !== undefined) dmg = pct(dmg, b);
+  // cover: gunfire from the ground does 40% less to people in cover (bombs from above ignore it)
+  if (ranged && armor && PEOPLE_ARMOR.includes(armor) && !UNITS[attacker.kind]?.air && inCover(s, t)) dmg = pct(dmg, 60);
   dmg -= statArmor(s, t.owner, t.kind);
   if (dmg < 1) dmg = 1;
   t.hp -= dmg;
@@ -494,7 +516,7 @@ function damage(s: GameState, attacker: Entity, atk: number, bonus: UnitDef['bon
 
 function hit(s: GameState, e: Entity, t: Entity, atk: number, bonus: UnitDef['bonus'], ranged: boolean, splash: number, splashFull = false): void {
   s.events.push({ e: 'attack', from: e.id, to: t.id, ranged, kind: e.kind, x: e.x, y: e.y, tx: t.x, ty: t.y });
-  damage(s, e, atk, bonus, t);
+  damage(s, e, atk, bonus, t, ranged);
   if (splash > 0) {
     const half = splashFull ? atk : idiv(atk, 2);
     const w = s.map.w;
@@ -508,7 +530,7 @@ function hit(s: GameState, e: Entity, t: Entity, atk: number, bonus: UnitDef['bo
           if (!o || o === t || o.dead || !areEnemies(s, e.owner, o.owner)) continue;
           // splash stays on one layer: ground blasts do not reach flyers and vice versa
           if (!!UNITS[o.kind]?.air !== !!UNITS[t.kind]?.air) continue;
-          if (ilen(o.x - t.x, o.y - t.y) <= splash) damage(s, e, half, bonus, o);
+          if (ilen(o.x - t.x, o.y - t.y) <= splash) damage(s, e, half, bonus, o, ranged);
         }
       }
     }
@@ -668,7 +690,10 @@ function updateUnit(s: GameState, e: Entity, d: UnitDef): void {
         stopMoving(e);
         if (e.cooldown === 0) {
           hit(s, e, t, statAtk(s, e.owner, e.kind), d.bonus, d.range > FP, d.splash, d.splashFull);
-          e.cooldown = d.cooldown;
+          // out of ammo: keep fighting, but much slower, until resupplied
+          const empty = d.ammo > 0 && e.ammo <= 0;
+          if (d.ammo > 0 && e.ammo > 0) e.ammo--;
+          e.cooldown = empty ? d.cooldown * 3 : d.cooldown;
         }
         return;
       }
@@ -928,6 +953,66 @@ function updateBuilding(s: GameState, b: Entity, d: BuildingDef): void {
 }
 
 const PEOPLE = ['worker', 'infantry', 'sniper'];
+const SUPPLY_RANGE = 4 * FP;
+
+/** Headquarters, supply depots and supply trucks refill the ammo of friendly units near them, once a second. */
+function resupply(s: GameState): void {
+  const sources: Entity[] = [];
+  for (const e of s.entities) {
+    if (e.dead || e.inside || e.owner < 0) continue;
+    if (UNITS[e.kind]?.supply || ((e.kind === 'castle' || e.kind === 'storehouse') && e.done)) sources.push(e);
+  }
+  if (sources.length === 0) return;
+  for (const u of s.entities) {
+    const d = UNITS[u.kind];
+    if (!d || d.ammo <= 0 || u.dead || u.inside || u.ammo >= d.ammo) continue;
+    for (const src of sources) {
+      if (!areFriends(s, src.owner, u.owner) || distToEdge(u.x, u.y, src) > SUPPLY_RANGE) continue;
+      u.ammo = Math.min(d.ammo, u.ammo + Math.max(1, idiv(d.ammo, 8)));
+      break;
+    }
+  }
+}
+
+/** The nearest own airfield (or the headquarters if there is none). */
+function refuelBase(s: GameState, e: Entity): Entity | null {
+  let best: Entity | null = null;
+  let bestD = 1 << 30;
+  for (const b of s.entities) {
+    if (b.dead || b.owner !== e.owner || !b.done || b.kind !== 'airfield') continue;
+    const dd = distToEdge(e.x, e.y, b);
+    if (dd < bestD) { bestD = dd; best = b; }
+  }
+  return best ?? s.byId.get(s.players[e.owner]?.castleId ?? 0) ?? null;
+}
+
+/**
+ * Aircraft burn fuel while flying away from an airfield. When the tank is
+ * empty they fly back to refuel by themselves, then wait there.
+ */
+function updateFuel(s: GameState): void {
+  for (const e of s.entities) {
+    const d = UNITS[e.kind];
+    if (!d || d.fuel <= 0 || e.dead || e.inside || e.owner < 0) continue;
+    const base = refuelBase(s, e);
+    const atBase = !!base && distToEdge(e.x, e.y, base) <= 3 * FP;
+    if (atBase) {
+      if (e.fuel < d.fuel) e.fuel = Math.min(d.fuel, e.fuel + 40);
+      if (e.refuel && e.fuel >= d.fuel) {
+        e.refuel = false;
+        setIdle(e);
+      }
+      continue;
+    }
+    if (e.fuel > 0) e.fuel--;
+    if (e.fuel <= 0 && base) e.refuel = true;
+    if (e.refuel && base) {
+      // out of fuel: always head home, whatever it was told to do
+      const goal = tileOf(s, base.x, base.y);
+      if (e.order !== Order.MOVE || e.path.length === 0 || e.path[e.path.length - 1] !== goal) orderMove(s, e, goal, false);
+    }
+  }
+}
 
 /** Medics and field hospitals heal hurt friendly ground units near them, once a second. */
 function healNearby(s: GameState): void {
@@ -1472,7 +1557,11 @@ export function step(s: GameState): void {
       }
     }
   }
-  if (s.tick % 20 === 0) healNearby(s);
+  updateFuel(s);
+  if (s.tick % 20 === 0) {
+    healNearby(s);
+    resupply(s);
+  }
   buildIndex(s);
   separate(s);
   processDeaths(s);

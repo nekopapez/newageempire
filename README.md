@@ -27,6 +27,13 @@ It is a modern remake of [MiniEmpire](https://github.com/nekopapez/miniempire) a
 | ⚓ Naval Yard | 🛥️ Landing Craft, 🚤 Patrol Boat, 🚢 Destroyer, 🌊 Torpedo Boat, 🐋 Submarine (only attacks ships), ⛴️ Battleship |
 | 🛫 Airfield | 🛸 Recon Drone, 🚁 Scout Helicopter, 🚁 Attack Helicopter, ✈️ Fighter Jet, 🛩️ Bomber Plane, 🦇 Stealth Fighter |
 
+### Real battles
+
+- **Cover**: soldiers and engineers right next to a tree, a wall or a building take 40% less damage from gunfire (bombs from aircraft ignore cover).
+- **Ammo**: riflemen, snipers, bazookas, jeeps, tanks, mortars, artillery, rocket launchers and anti-air trucks carry limited ammo. When it runs out they keep firing, but three times slower. The headquarters, supply depots and the new 🚛 Supply Truck (motor pool) refill units within 4 tiles.
+- **Fuel**: aircraft burn fuel away from an airfield. When the tank is empty they fly back to the nearest airfield (or the headquarters) by themselves and refuel there.
+- **Roads**: every map has dirt roads from each headquarters toward the middle; ground units move 35% faster on them.
+
 ### Secret weapon
 
 Whoever sets up the game picks one player to get the secret Super Laser: on the Play vs Bots

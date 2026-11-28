@@ -349,6 +349,8 @@ export class Renderer {
       };
       const isLand = (t: number) => (t === Tile.WATER ? 0 : 1);
       const isSand = (t: number) => (t === Tile.SAND ? 1 : t === Tile.WATER ? 1 : 0);
+      const isRoad = (t: number) => (t === Tile.ROAD ? 1 : 0);
+      const roadCol = new THREE.Color(0x8f8068);
       const c = new THREE.Color();
       let seed = 12345;
       const rnd = () => {
@@ -370,6 +372,9 @@ export class Renderer {
           if (f > 0.62) c.lerp(dirt, Math.min(1, (f - 0.62) * 3));
           const sandy = Math.min(1, Math.max(0, (sample(fx, fy, isSand) - 0.25) * 1.6));
           if (sandy > 0) c.lerp(sand, sandy);
+          // roads: packed dirt and gravel with soft edges
+          const roady = Math.min(1, Math.max(0, (sample(fx, fy, isRoad) - 0.3) * 2.5));
+          if (roady > 0) c.lerp(roadCol, roady * 0.9);
           // hill shading: slopes facing the light are brighter, the others darker
           const gx = this.hAt(fx + 0.5, fy) - this.hAt(fx - 0.5, fy);
           const gz = this.hAt(fx, fy + 0.5) - this.hAt(fx, fy - 0.5);

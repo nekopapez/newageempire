@@ -63,6 +63,9 @@ export interface UnitDef {
   healRange: number; // fixed-point
   healPeopleOnly: boolean; // medics heal people, not vehicles
   shipsOnly: boolean; // can only attack ships (submarine torpedoes)
+  ammo: number; // shots before needing resupply (0 = never runs out)
+  fuel: number; // aircraft: ticks of flying before going back to refuel (0 = no fuel)
+  supply: boolean; // refills ammo of friendly units near it (supply truck)
 }
 
 export interface BuildingDef {
@@ -126,6 +129,9 @@ function unit(u: Partial<UnitDef> & Pick<UnitDef, 'kind' | 'name' | 'icon' | 'de
     healRange: 0,
     healPeopleOnly: false,
     shipsOnly: false,
+    ammo: 0,
+    fuel: 0,
+    supply: false,
     ...u,
   };
 }
@@ -167,17 +173,17 @@ export const UNITS: Record<string, UnitDef> = {
     cost: { wood: 0, gold: 30 }, trainTime: 160, carry: 10, gatherTicks: 8,
   }),
   rifleman: unit({
-    kind: 'rifleman', name: 'Rifleman', icon: '🪖', desc: 'Soldier with a rifle. Shoots from 3 tiles away. Beats jeeps.',
+    kind: 'rifleman', ammo: 40, name: 'Rifleman', icon: '🪖', desc: 'Soldier with a rifle. Shoots from 3 tiles away. Beats jeeps.',
     hp: 50, speed: 77, armor: 'infantry', atk: 10, range: 3 * 1024, cooldown: 20,
     bonus: { cavalry: 175 }, cost: { wood: 20, gold: 40 }, trainTime: 240,
   }),
   sniper: unit({
-    kind: 'sniper', name: 'Sniper', icon: '🎯', desc: 'Shoots from very far away (8 tiles). Beats riflemen.',
+    kind: 'sniper', ammo: 20, name: 'Sniper', icon: '🎯', desc: 'Shoots from very far away (8 tiles). Beats riflemen.',
     hp: 50, speed: 82, armor: 'sniper', atk: 7, range: 8 * 1024, cooldown: 26, sight: 10,
     bonus: { infantry: 175 }, cost: { wood: 35, gold: 25 }, trainTime: 240,
   }),
   jeep: unit({
-    kind: 'jeep', name: 'Jeep', icon: '🚙', desc: 'Fast and strong. Beats snipers.',
+    kind: 'jeep', ammo: 40, name: 'Jeep', icon: '🚙', desc: 'Fast and strong. Beats snipers.',
     hp: 140, speed: 133, armor: 'cavalry', atk: 13, range: 3 * 1024, cooldown: 22, sight: 8,
     bonus: { sniper: 200 }, cost: { wood: 40, gold: 70 }, trainTime: 320, level: 2, radius: 380,
   }),
@@ -187,7 +193,7 @@ export const UNITS: Record<string, UnitDef> = {
     cost: { wood: 120, gold: 40 }, trainTime: 400, level: 2, pop: 2, radius: 420,
   }),
   mortar: unit({
-    kind: 'mortar', name: 'Mortar Team', icon: '💥', desc: 'Lobs shells very far. Great vs buildings.',
+    kind: 'mortar', ammo: 10, name: 'Mortar Team', icon: '💥', desc: 'Lobs shells very far. Great vs buildings.',
     hp: 90, speed: 46, armor: 'siege', atk: 30, range: 7 * 1024, minRange: 2 * 1024, cooldown: 70, noAir: true,
     splash: 1024, sight: 9, bonus: { building: 250 }, cost: { wood: 140, gold: 100 }, trainTime: 480,
     level: 3, pop: 2, radius: 420,
@@ -205,23 +211,23 @@ export const UNITS: Record<string, UnitDef> = {
 
   // ---- more vehicles (factory)
   aatruck: unit({
-    kind: 'aatruck', name: 'Anti-Air Truck', icon: '📡', desc: 'Truck with anti-air guns. Shoots down helicopters and jets!',
+    kind: 'aatruck', ammo: 30, name: 'Anti-Air Truck', icon: '📡', desc: 'Truck with anti-air guns. Shoots down helicopters and jets!',
     hp: 90, speed: 56, armor: 'siege', atk: 16, range: 7 * 1024, cooldown: 45, sight: 9,
     bonus: { air: 250, cavalry: 150 }, cost: { wood: 120, gold: 60 }, trainTime: 380, level: 2, pop: 2, radius: 400,
   }),
   tank: unit({
-    kind: 'tank', name: 'Tank', icon: '🛡️', desc: 'Heavy armor and a big cannon. Great vs vehicles and buildings. Cannot hit aircraft.',
+    kind: 'tank', ammo: 15, name: 'Tank', icon: '🛡️', desc: 'Heavy armor and a big cannon. Great vs vehicles and buildings. Cannot hit aircraft.',
     hp: 260, speed: 72, armor: 'armored', atk: 30, range: 6 * 1024, cooldown: 50, armorPts: 3, splash: 600, noAir: true,
     bonus: { cavalry: 150, armored: 150, building: 150 }, cost: { wood: 140, gold: 80 }, trainTime: 420, level: 2, pop: 3, radius: 450,
   }),
   artillery: unit({
-    kind: 'artillery', name: 'Artillery', icon: '🎇', desc: 'Huge long-range gun. Hits headquarters from very far.',
+    kind: 'artillery', ammo: 8, name: 'Artillery', icon: '🎇', desc: 'Huge long-range gun. Hits headquarters from very far.',
     hp: 120, speed: 36, armor: 'siege', atk: 70, range: 14 * 1024, minRange: 4 * 1024, cooldown: 110, sight: 11,
     splash: 1024, noAir: true, bonus: { building: 300 }, cost: { wood: 220, gold: 160 }, trainTime: 600,
     level: 3, pop: 3, radius: 480,
   }),
   rocketlauncher: unit({
-    kind: 'rocketlauncher', name: 'Rocket Launcher', icon: '🚀', desc: 'Fires a volley of rockets. Great vs soldiers and walls.',
+    kind: 'rocketlauncher', ammo: 6, name: 'Rocket Launcher', icon: '🚀', desc: 'Fires a volley of rockets. Great vs soldiers and walls.',
     hp: 100, speed: 46, armor: 'siege', atk: 36, range: 8 * 1024, minRange: 2 * 1024, cooldown: 80, sight: 9,
     splash: 1400, noAir: true, bonus: { building: 200, infantry: 150 }, cost: { wood: 160, gold: 160 }, trainTime: 520,
     level: 3, pop: 2, radius: 420,
@@ -247,36 +253,36 @@ export const UNITS: Record<string, UnitDef> = {
 
   // ---- flyers (jet airfield)
   scoutheli: unit({
-    kind: 'scoutheli', name: 'Scout Helicopter', icon: '🚁', desc: 'Flies fast over everything. Great vs snipers.',
+    kind: 'scoutheli', fuel: 1600, name: 'Scout Helicopter', icon: '🚁', desc: 'Flies fast over everything. Great vs snipers.',
     hp: 120, speed: 150, armor: 'air', air: true, atk: 12, range: 1100, cooldown: 20, sight: 9,
     bonus: { sniper: 150 }, cost: { wood: 60, gold: 90 }, trainTime: 360, level: 2, pop: 2, radius: 420,
   }),
   helicopter: unit({
-    kind: 'helicopter', name: 'Attack Helicopter', icon: '🚁', desc: 'Armed helicopter that fires rockets at the ground.',
+    kind: 'helicopter', fuel: 1400, name: 'Attack Helicopter', icon: '🚁', desc: 'Armed helicopter that fires rockets at the ground.',
     hp: 170, speed: 110, armor: 'air', air: true, atk: 13, range: 2 * 1024, cooldown: 30, splash: 700, sight: 9,
     bonus: { infantry: 125 }, cost: { wood: 90, gold: 120 }, trainTime: 420, level: 2, pop: 3, radius: 480,
   }),
   jet: unit({
-    kind: 'jet', name: 'Fighter Jet', icon: '✈️', desc: 'Super fast jet that drops bombs! Watch out for anti-air.',
+    kind: 'jet', fuel: 1200, name: 'Fighter Jet', icon: '✈️', desc: 'Super fast jet that drops bombs! Watch out for anti-air.',
     hp: 420, speed: 90, armor: 'air', air: true, atk: 28, range: 2560, cooldown: 40, splash: 1100, sight: 10,
     armorPts: 2, bonus: { building: 150, infantry: 125 }, cost: { wood: 250, gold: 250 }, trainTime: 700,
     level: 3, pop: 5, radius: 650,
   }),
   bomber: unit({
-    kind: 'bomber', name: 'Bomber Plane', icon: '🛩️', desc: 'Big plane that drops bombs. Flattens buildings! Cannot hit aircraft.',
+    kind: 'bomber', fuel: 1400, name: 'Bomber Plane', icon: '🛩️', desc: 'Big plane that drops bombs. Flattens buildings! Cannot hit aircraft.',
     hp: 380, speed: 100, armor: 'air', air: true, atk: 45, range: 1536, cooldown: 60, splash: 1400, sight: 9, noAir: true,
     armorPts: 2, bonus: { building: 200 }, cost: { wood: 200, gold: 220 }, trainTime: 640,
     level: 3, pop: 4, radius: 650,
   }),
   stealthjet: unit({
-    kind: 'stealthjet', name: 'Stealth Fighter', icon: '🦇', desc: 'The fastest plane of all. Hunts helicopters and other planes.',
+    kind: 'stealthjet', fuel: 1200, name: 'Stealth Fighter', icon: '🦇', desc: 'The fastest plane of all. Hunts helicopters and other planes.',
     hp: 200, speed: 175, armor: 'air', air: true, atk: 18, range: 3 * 1024, cooldown: 22, sight: 11,
     bonus: { air: 200 }, cost: { wood: 120, gold: 160 }, trainTime: 450, level: 3, pop: 3, radius: 500,
   }),
 
   // ---- more units
   bazooka: unit({
-    kind: 'bazooka', name: 'Bazooka Soldier', icon: '🧨', desc: 'Fires rockets that wreck tanks, trucks and boats. Cannot hit aircraft.',
+    kind: 'bazooka', ammo: 8, name: 'Bazooka Soldier', icon: '🧨', desc: 'Fires rockets that wreck tanks, trucks and boats. Cannot hit aircraft.',
     hp: 50, speed: 75, armor: 'infantry', atk: 22, range: 4 * 1024, cooldown: 45, sight: 8, noAir: true,
     bonus: { armored: 300, cavalry: 200, siege: 200, ship: 150 }, cost: { wood: 40, gold: 60 }, trainTime: 300, level: 2,
   }),
@@ -286,7 +292,7 @@ export const UNITS: Record<string, UnitDef> = {
     heal: 4, healRange: 3 * 1024, healPeopleOnly: true,
   }),
   drone: unit({
-    kind: 'drone', name: 'Recon Drone', icon: '🛸', desc: 'Tiny, super fast flying scout that sees very far. Weak gun.',
+    kind: 'drone', fuel: 1800, name: 'Recon Drone', icon: '🛸', desc: 'Tiny, super fast flying scout that sees very far. Weak gun.',
     hp: 60, speed: 190, armor: 'air', air: true, atk: 4, range: 3 * 1024, cooldown: 20, sight: 14,
     cost: { wood: 30, gold: 40 }, trainTime: 160, level: 2, radius: 250,
   }),
@@ -294,6 +300,11 @@ export const UNITS: Record<string, UnitDef> = {
     kind: 'submarine', name: 'Submarine', icon: '🐋', desc: 'Sneaks underwater and fires torpedoes. Only attacks ships, but hits them hard.',
     hp: 220, speed: 100, armor: 'ship', naval: true, atk: 40, range: 5 * 1024, cooldown: 60, sight: 8, shipsOnly: true, noAir: true,
     bonus: { ship: 150 }, cost: { wood: 150, gold: 120 }, trainTime: 480, level: 2, pop: 2, radius: 450,
+  }),
+
+  supplytruck: unit({
+    kind: 'supplytruck', name: 'Supply Truck', icon: '🚛', desc: 'Refills the ammo of your units near it. Does not fight.',
+    hp: 160, speed: 95, armor: 'cavalry', cost: { wood: 60, gold: 40 }, trainTime: 240, level: 2, radius: 400, supply: true,
   }),
 
   // ---- secret: only for players who know the secret code
@@ -323,8 +334,8 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     size: 3, hp: 1200, cost: { wood: 120, gold: 0 }, buildTime: 500, trains: ['rifleman', 'sniper', 'bazooka', 'medic'],
   }),
   motorpool: building({
-    kind: 'motorpool', name: 'Motor Pool', icon: '🅿️', desc: 'Builds jeeps.',
-    size: 3, hp: 1200, cost: { wood: 150, gold: 50 }, buildTime: 550, trains: ['jeep'], level: 2,
+    kind: 'motorpool', name: 'Motor Pool', icon: '🅿️', desc: 'Builds jeeps and supply trucks.',
+    size: 3, hp: 1200, cost: { wood: 150, gold: 50 }, buildTime: 550, trains: ['jeep', 'supplytruck'], level: 2,
   }),
   factory: building({
     kind: 'factory', name: 'War Factory', icon: '🏭', desc: 'Builds demolition trucks, anti-air trucks, tanks, mortars, artillery and rocket launchers.',

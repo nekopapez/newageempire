@@ -15,6 +15,7 @@ export const Tile = {
   GRASS: 0,
   WATER: 1,
   SAND: 2,
+  ROAD: 3, // land, and ground units move faster on it
 } as const;
 
 /** One struct for every thing on the map: units, buildings and resources. */
@@ -48,6 +49,9 @@ export interface Entity {
   cargo: number[];
   scanAt: number;
   autoTarget: boolean; // target was auto-acquired (gives up chasing far away)
+  ammo: number; // shots left (units with limited ammo)
+  fuel: number; // ticks of flying left (aircraft)
+  refuel: boolean; // flying back to an airfield to refuel
 
   // buildings and resources
   tileX: number;

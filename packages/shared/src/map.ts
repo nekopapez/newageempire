@@ -180,6 +180,35 @@ export function generateMap(seed: number, corners: number): GeneratedMap {
     }
   }
 
+  // --- Roads: from base 0's headquarters toward the middle of the map, 2
+  // tiles wide, stopping at water; copied to every base the same way as all
+  // other features, so every player gets exactly the same road.
+  {
+    const half0 = idiv(S, 2);
+    const x0 = cx0 + 1;
+    const y0 = cy0 + 1;
+    const dx = half0 - x0;
+    const dy = half0 - y0;
+    const L = dx > dy ? dx : dy;
+    const road: Array<[number, number]> = [];
+    for (let i = 3; i <= L; i++) {
+      const x = x0 + idiv(dx * i, L);
+      const y = y0 + idiv(dy * i, L);
+      if (tiles[y * S + x] === Tile.WATER) break;
+      road.push([x, y], [x + 1, y], [x, y + 1], [x + 1, y + 1]);
+    }
+    for (const [x, y] of road) {
+      for (let k = 0; k < corners; k++) {
+        const [rx, ry] = place(S, corners, k, x, y, 1);
+        if (rx < 1 || ry < 1 || rx >= S - 1 || ry >= S - 1) continue;
+        const ri = ry * S + rx;
+        if (tiles[ri] === Tile.WATER || occupied[ri] === 1) continue;
+        tiles[ri] = Tile.ROAD;
+        if (occupied[ri] === 0) occupied[ri] = 3; // keep trees and oil wells off the road
+      }
+    }
+  }
+
   // --- Home forests: clumps grown by random walk.
   const growForest = (fx: number, fy: number, count: number): void => {
     let x = fx;

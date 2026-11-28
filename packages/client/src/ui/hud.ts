@@ -286,6 +286,8 @@ export class Hud {
         <p>🪖 Rifleman beats 🚙 Jeep<br>🚙 Jeep beats 🎯 Sniper<br>🎯 Sniper beats 🪖 Rifleman<br>🛡️ Tanks smash vehicles and buildings, but cannot hit aircraft<br>🚚 Demolition trucks, 💥 mortars, 🎇 artillery and 🚀 rocket launchers smash buildings<br>🏯 Fortress Walls are tall and super strong: hide behind them!</p>
         <h3>Handy stuff</h3>
         <p>🩺 Medics and 🏥 field hospitals heal your hurt units · ⛽ oil refineries and 🪓 lumber mills make resources on their own · 🛰️ radar stations see far · 💣 landmines are invisible to enemies and go BOOM · 🧨 bazooka soldiers wreck tanks · 🐋 submarines hunt ships</p>
+        <h3>Real battles</h3>
+        <p>🌳 Soldiers next to trees, walls or buildings are in cover and take less damage · 🔫 units can run out of ammo: refill them near your 🏢 HQ, a 📦 supply depot or a 🚛 supply truck · ⛽ aircraft fly back to an 🛫 airfield to refuel by themselves · 🛣️ everyone moves faster on roads</p>
         <h3>Aircraft</h3>
         <p>🛸 Drones, 🚁 helicopters, ✈️ fighter jets, 🛩️ bombers and 🦇 stealth fighters fly over water and walls. Only snipers, towers, ships, other aircraft and especially 📡 anti-air trucks can hit them.</p>
         <h3>Upgrades</h3>
@@ -436,6 +438,16 @@ export class Hud {
       const e = s.byId.get(Number(el.dataset.amt));
       if (e) el.textContent = String(e.amount);
     });
+    this.panel.querySelectorAll<HTMLElement>('[data-ammo]').forEach((el) => {
+      const e = s.byId.get(Number(el.dataset.ammo));
+      const d = e ? UNITS[e.kind] : undefined;
+      if (e && d) el.textContent = e.ammo > 0 ? `🔫 Ammo ${e.ammo}/${d.ammo}` : '🔫 Out of ammo! Bring it near your HQ, a supply depot or a supply truck';
+    });
+    this.panel.querySelectorAll<HTMLElement>('[data-fuel]').forEach((el) => {
+      const e = s.byId.get(Number(el.dataset.fuel));
+      const d = e ? UNITS[e.kind] : undefined;
+      if (e && d) el.textContent = e.refuel ? '⛽ Out of fuel: flying back to refuel' : `⛽ Fuel ${Math.round((e.fuel / d.fuel) * 100)}%`;
+    });
   }
 
   private act(id: string, icon: string, label: string, sub: string, enabled: boolean, fn: () => void, on = false, title = ''): string {
@@ -498,7 +510,9 @@ export class Hud {
       html += `<div class="sel-head"><div class="portrait" style="border-color:${border}">${icon}</div><div class="grow">
         <div class="sel-name">${esc(name)} ${owner}</div>
         ${ud || bd ? `<div class="hpbar"><div data-hp="${first.id}"></div></div>` : ''}
-        <div class="hint">${desc}</div></div></div>`;
+        <div class="hint">${desc}</div>
+        ${ud && ud.ammo > 0 ? `<div class="hint" data-ammo="${first.id}"></div>` : ''}
+        ${ud && ud.fuel > 0 ? `<div class="hint" data-fuel="${first.id}"></div>` : ''}</div></div>`;
     }
 
     if (!own || !p) {
@@ -638,7 +652,7 @@ export class Hud {
       this.miniBase = ctx.createImageData(w, h);
       for (let i = 0; i < w * h; i++) {
         const t = tiles[i];
-        const c = t === Tile.WATER ? [56, 150, 220] : t === Tile.SAND ? [230, 210, 140] : [92, 170, 70];
+        const c = t === Tile.WATER ? [56, 150, 220] : t === Tile.SAND ? [230, 210, 140] : t === Tile.ROAD ? [150, 135, 110] : [92, 170, 70];
         this.miniBase.data.set([c[0], c[1], c[2], 255], i * 4);
       }
     }
