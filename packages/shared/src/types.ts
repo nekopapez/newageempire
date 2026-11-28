@@ -98,7 +98,8 @@ export interface Player {
   allies: number; // bitmask of player slots we are allied with (always mutual)
   offers: number; // bitmask of player slots we offered an alliance to
   stats: PlayerStats;
-  secret: boolean; // unlocked the Super Laser with the secret code
+  secret: boolean; // this player got the secret Super Laser for this game
+  lasersMade: number; // Super Lasers ordered so far (at most MAX_LASERS per game)
 }
 
 export interface GameMap {
@@ -167,13 +168,13 @@ export interface PlayerSetup {
   isBot: boolean;
   botLevel: number;
   hat: number;
-  secret?: boolean; // knows the secret code (checked by the relay server online)
 }
 
 export interface GameSetup {
   seed: number;
   mode: GameMode;
   players: PlayerSetup[];
+  laserSlot?: number; // the one player slot that gets the secret Super Laser (-1 or missing: nobody)
 }
 
 export type GameMode = '1v1' | '2v2' | 'ffa3' | 'ffa4';

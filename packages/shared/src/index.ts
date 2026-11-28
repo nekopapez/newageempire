@@ -12,4 +12,3 @@ export * from './protocol.ts';
 export * from './headless.ts';
 export * from './golden.ts';
 export * from './stats.ts';
-export * from './secret.ts';

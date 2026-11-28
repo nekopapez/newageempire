@@ -1,8 +1,6 @@
 // Local player profile. No accounts and no personal info: a generated nickname,
 // XP and cosmetic choices, stored only in this browser.
 
-import { SECRET_CODE_SHA256, normalizeSecretCode } from '@mini/shared';
-
 export interface Profile {
   name: string;
   hat: number;
@@ -12,7 +10,6 @@ export interface Profile {
   tutorialDone: boolean;
   sound: boolean;
   quality: 'high' | 'low';
-  secret: string; // the secret code, once it was checked and found right
 }
 
 const KEY = 'newageempire.profile.v1';
@@ -42,7 +39,7 @@ export function levelFor(xp: number): number {
 
 function defaults(): Profile {
   const touch = typeof window !== 'undefined' && 'ontouchstart' in window;
-  return { name: randomName(), hat: 1, xp: 0, wins: 0, games: 0, tutorialDone: false, sound: true, quality: touch ? 'low' : 'high', secret: '' };
+  return { name: randomName(), hat: 1, xp: 0, wins: 0, games: 0, tutorialDone: false, sound: true, quality: touch ? 'low' : 'high' };
 }
 
 let cached: Profile | null = null;
@@ -78,11 +75,3 @@ export function addXp(amount: number): { before: number; after: number } {
   return { before, after: levelFor(p.xp) };
 }
 
-/** True when the code matches the secret code fingerprint. Needs a secure page (https or localhost). */
-export async function checkSecretCode(code: string): Promise<boolean> {
-  const c = normalizeSecretCode(code);
-  if (!c || !globalThis.crypto?.subtle) return false;
-  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(c));
-  const hex = [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
-  return hex === SECRET_CODE_SHA256;
-}

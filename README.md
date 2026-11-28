@@ -29,11 +29,12 @@ It is a modern remake of [MiniEmpire](https://github.com/nekopapez/miniempire) a
 
 ### Secret weapon
 
-Players who type the secret code in ⚙️ Settings get the ⚡ Super Laser Tank (from the headquarters)
-and the 🔴 Super Laser Tower (in the build menu). Both cost 1 wood and zap the target and every
-enemy next to it for 100 damage every 5 seconds. Everyone else never sees them. Only a SHA-256
-fingerprint of the code is in this repository (`packages/shared/src/secret.ts`); in online games
-the relay server checks the code, so editing the page does not unlock it.
+Whoever sets up the game picks one player to get the secret Super Laser: on the Play vs Bots
+screen, or with the ⚡ buttons the host sees in an online room (only the host sees them). That
+player can make the ⚡ Super Laser Tank (from the headquarters) and the 🔴 Super Laser Tower (in the
+build menu), at most 3 lasers per game in total. They are the most expensive things in the game
+(600 wood + 600 oil) and zap the target and every enemy next to it for 100 damage every 5 seconds.
+Everyone else never sees them.
 
 Internally the headquarters is still the `castle` entity kind and oil is the `gold` resource,
 so the simulation, bots and network code stay identical to MiniEmpire's.

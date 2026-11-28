@@ -1,7 +1,7 @@
 // In-game HUD (plain DOM): resources, selection panel, actions, minimap, chat, menus.
 
 import {
-  BUILD_MENU, BUILDINGS, CASTLE_UPGRADES, EMOTES, FP, MAX_POP, QUICK_CHAT, RESOURCES, TECHS, TECH_INDEX, TECH_PREFIX,
+  BUILD_MENU, BUILDINGS, CASTLE_UPGRADES, MAX_LASERS, EMOTES, FP, MAX_POP, QUICK_CHAT, RESOURCES, TECHS, TECH_INDEX, TECH_PREFIX,
   Tile, UNITS, UPGRADE_ITEM, areFriends, researchesAt, techCost,
   type Cost,
 } from '@mini/shared';
@@ -406,7 +406,7 @@ export class Hud {
       for (const k of Object.keys(UNITS)) aff.push(check(UNITS[k].cost));
       const up = CASTLE_UPGRADES[p.level];
       if (up) aff.push(check(up.cost));
-      parts.push(aff.join(''));
+      parts.push(aff.join(''), String(p.lasersMade));
     }
     return parts.join('|');
   }
@@ -511,8 +511,10 @@ export class Hud {
         for (const k of BUILD_MENU) {
           const b = BUILDINGS[k];
           if (b.secret && !p.secret) continue;
-          const locked = p.level < b.level;
-          acts += this.act(`b-${k}`, locked ? '🔒' : b.icon, b.name, locked ? `HQ Lv${b.level}` : costHtml(b.cost), !locked && afford(b.cost), () => {
+          const lasersLeft = b.secret ? MAX_LASERS - p.lasersMade : 1;
+          const locked = p.level < b.level || lasersLeft <= 0;
+          const bsub = lasersLeft <= 0 ? 'all 3 used' : p.level < b.level ? `HQ Lv${b.level}` : b.secret ? `${costHtml(b.cost)} · ${lasersLeft} left` : costHtml(b.cost);
+          acts += this.act(`b-${k}`, locked ? '🔒' : b.icon, b.name, bsub, !locked && afford(b.cost), () => {
             g.placing = { kind: k, tx: -100, ty: -100, ok: false };
             g.rallyMode = false;
             if (this.input.touchUI) {
@@ -545,8 +547,10 @@ export class Hud {
         for (const k of bd.trains) {
           const u = UNITS[k];
           if (u.secret && !p.secret) continue;
-          const locked = p.level < u.level;
-          acts += this.act(`t-${k}`, locked ? '🔒' : u.icon, u.name, locked ? `HQ Lv${u.level}` : costHtml(u.cost), !locked && afford(u.cost) && first.queue.length < 5, () => {
+          const lasersLeft = u.secret ? MAX_LASERS - p.lasersMade : 1;
+          const locked = p.level < u.level || lasersLeft <= 0;
+          const usub = lasersLeft <= 0 ? 'all 3 used' : p.level < u.level ? `HQ Lv${u.level}` : u.secret ? `${costHtml(u.cost)} · ${lasersLeft} left` : costHtml(u.cost);
+          acts += this.act(`t-${k}`, locked ? '🔒' : u.icon, u.name, usub, !locked && afford(u.cost) && first.queue.length < 5, () => {
             g.command({ t: 'train', b: first.id, kind: k });
             sfx('train');
           }, false, u.desc);

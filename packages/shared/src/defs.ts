@@ -11,6 +11,8 @@ export const MAX_POP = 100;
 export const START_WOOD = 200;
 export const START_GOLD = 150;
 export const START_WORKERS = 4;
+/** The secret Super Laser player can make this many lasers (tanks and towers together) per game. */
+export const MAX_LASERS = 3;
 
 export type ArmorClass = 'worker' | 'infantry' | 'sniper' | 'cavalry' | 'siege' | 'ship' | 'air' | 'building';
 
@@ -48,7 +50,7 @@ export interface UnitDef {
   cargo: number; // transport capacity
   radius: number; // fixed-point body radius
   splashFull: boolean; // splash hits nearby enemies for full damage instead of half
-  secret: boolean; // only players who unlocked the secret code can make it
+  secret: boolean; // only the player picked for the secret weapon can make it
 }
 
 export interface BuildingDef {
@@ -244,9 +246,9 @@ export const UNITS: Record<string, UnitDef> = {
 
   // ---- secret: only for players who know the secret code
   lasertank: unit({
-    kind: 'lasertank', name: 'Super Laser Tank', icon: '⚡', desc: 'SECRET! Zaps everything near its target for 100 damage every 5 seconds.',
+    kind: 'lasertank', name: 'Super Laser Tank', icon: '⚡', desc: 'SECRET! Zaps everything near its target for 100 damage every 5 seconds. Only 3 lasers per game.',
     hp: 800, speed: 160, armor: 'cavalry', atk: 100, range: 9 * 1024, cooldown: 100, sight: 11,
-    splash: 1100, splashFull: true, armorPts: 4, cost: { wood: 1, gold: 0 }, trainTime: 60, radius: 420, secret: true,
+    splash: 1100, splashFull: true, armorPts: 4, cost: { wood: 600, gold: 600 }, trainTime: 200, radius: 420, secret: true,
   }),
 };
 
@@ -323,8 +325,8 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     size: 1, hp: 550, cost: { wood: 25, gold: 0 }, buildTime: 90, sight: 2, gate: true,
   }),
   lasertower: building({
-    kind: 'lasertower', name: 'Super Laser Tower', icon: '🔴', desc: 'SECRET! Zaps enemies (even aircraft) for 100 damage every 5 seconds.',
-    size: 1, hp: 2000, cost: { wood: 1, gold: 0 }, buildTime: 60, atk: 100, range: 10 * 1024,
+    kind: 'lasertower', name: 'Super Laser Tower', icon: '🔴', desc: 'SECRET! Zaps enemies (even aircraft) for 100 damage every 5 seconds. Only 3 lasers per game.',
+    size: 1, hp: 2000, cost: { wood: 600, gold: 600 }, buildTime: 200, atk: 100, range: 10 * 1024,
     cooldown: 100, sight: 11, tower: true, splash: 1100, splashFull: true, secret: true,
   }),
 };

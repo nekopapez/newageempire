@@ -1,7 +1,7 @@
 // Bot players live inside the deterministic simulation: they read the state and
 // issue ordinary commands, using only the simulation's own seeded RNG.
 
-import { BUILDINGS, CASTLE_UPGRADES, MAX_POP, TECHS, TECH_INDEX, TECH_PREFIX, UNITS, UPGRADE_ITEM, techCost, type Cost } from './defs.ts';
+import { BUILDINGS, CASTLE_UPGRADES, MAX_LASERS, MAX_POP, TECHS, TECH_INDEX, TECH_PREFIX, UNITS, UPGRADE_ITEM, techCost, type Cost } from './defs.ts';
 import { FP, idiv, ilen, toTile } from './fixed.ts';
 import { randInt } from './rng.ts';
 import { areEnemies, botCommand, canPlace, distToEdge, nearestResource } from './sim.ts';
@@ -224,7 +224,7 @@ export function botThink(s: GameState, p: Player): void {
     for (const b of blds[kind] ?? []) {
       if (!b.done || b.queue.length >= 2 || armyRoom <= b.queue.length || !trainTurn) continue;
       // at most two siege engines of each kind: they cannot fight soldiers
-      const options = BUILDINGS[kind].trains.filter((u) => !UNITS[u].secret && UNITS[u].level <= p.level && (UNITS[u].armor !== 'siege' || army.filter((a) => a.kind === u).length < 2));
+      const options = BUILDINGS[kind].trains.filter((u) => (!UNITS[u].secret || (p.secret && p.lasersMade < MAX_LASERS)) && UNITS[u].level <= p.level && (UNITS[u].armor !== 'siege' || army.filter((a) => a.kind === u).length < 2));
       if (options.length === 0) continue;
       const pick = options[randInt(s.rng, options.length)];
       // never starve the army while saving for an upgrade

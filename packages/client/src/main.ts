@@ -1,13 +1,13 @@
 import './styles.css';
 import {
-  BOT_LEVELS, MODE_NAMES, TECHS, TECH_INDEX, MODE_SLOTS, PLAYER_COLORS, PLAYER_COLOR_NAMES, EMOTES, QUICK_CHAT, cleanCode, normalizeSecretCode,
+  BOT_LEVELS, MODE_NAMES, TECHS, TECH_INDEX, MODE_SLOTS, PLAYER_COLORS, PLAYER_COLOR_NAMES, EMOTES, QUICK_CHAT, cleanCode,
   type GameMode, type GameSetup, type RoomInfo, type ServerMsg,
 } from '@mini/shared';
 import { sfx, unlockAudio } from './audio.ts';
 import { GameSession, loadReplays, replayTurns, storeReplay, type SavedReplay, type SessionKind } from './game.ts';
 import { Input } from './input.ts';
 import { LocalTransport, OnlineTransport, ReplayTransport, net, type GameTransport } from './net.ts';
-import { HATS, addXp, checkSecretCode, levelFor, loadProfile, randomName, saveProfile } from './profile.ts';
+import { HATS, addXp, levelFor, loadProfile, randomName, saveProfile } from './profile.ts';
 import { Overlay } from './render/overlay.ts';
 import { Renderer } from './render/scene.ts';
 import { Tutorial } from './tutorial.ts';
@@ -52,7 +52,7 @@ interface Running {
   tutorial: Tutorial | null;
   raf: number;
   lastFrame: number;
-  offlineConfig?: { mode: GameMode; level: number };
+  offlineConfig?: { mode: GameMode; level: number; laser: number };
 }
 
 let running: Running | null = null;
@@ -291,7 +291,7 @@ handlers['watch-last'] = () => lastResult && watchReplay(lastResult.replay);
 handlers['download-last'] = () => lastResult && download(`newageempire-replay-${new Date(lastResult.replay.date).toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json`, lastResult.replay);
 handlers.again = () => {
   const cfg = running?.offlineConfig;
-  if (cfg) startOffline(cfg.mode, cfg.level);
+  if (cfg) startOffline(cfg.mode, cfg.level, cfg.laser);
 };
 
 // ---------------------------------------------------------------- main menu
@@ -358,21 +358,28 @@ function showOffline(): void {
     <p class="muted small-text">${offMode === '2v2' ? 'You and a bot friend vs two bots.' : 'Everyone else is a bot.'}</p>
     <h3>Bot difficulty</h3>
     <div class="seg">${[1, 2, 3].map((l) => `<button class="${l === offLevel ? 'on' : ''}" data-go="offlevel" data-v="${l}">${BOT_LEVELS[l]}</button>`).join('')}</div>
+    <h3>⚡ Who gets the secret Super Laser?</h3>
+    <div class="seg">${[-1, ...MODE_SLOTS[offMode].map((_, i) => i)].map((i) => `<button class="${i === Math.min(offLaser, MODE_SLOTS[offMode].length - 1) ? 'on' : ''}" data-go="offlaser" data-v="${i}">${i < 0 ? 'Nobody' : i === 0 ? 'Me' : BOT_NAMES[i]}</button>`).join('')}</div>
+    <p class="muted small-text">They can make up to 3 Super Laser Tanks or Towers this game.</p>
     <div class="row" style="margin-top:20px"><button class="btn ghost" data-go="menu">⬅ Back</button><button class="btn big green grow" data-go="offstart">▶ Start!</button></div>
   </div>`);
 }
 
-function startOffline(mode: GameMode, level: number): void {
+const BOT_NAMES = ['', 'Sgt Clank', 'Major Bolt', 'Captain Gear'];
+let offLaser = 0;
+
+function startOffline(mode: GameMode, level: number, laser: number): void {
   const prof = loadProfile();
   const teams = MODE_SLOTS[mode];
   const setup: GameSetup = {
     seed: (Math.random() * 2 ** 31) | 0,
     mode,
+    laserSlot: Math.min(laser, teams.length - 1),
     players: teams.map((team, i) => i === 0
-      ? { name: prof.name, team, isBot: false, botLevel: 0, hat: prof.hat, secret: !!prof.secret }
-      : { name: `${['', 'Sir Clank', 'Lady Bolt', 'Baron Gear'][i]} (bot)`, team, isBot: true, botLevel: level, hat: (i * 2) % HATS.length }),
+      ? { name: prof.name, team, isBot: false, botLevel: 0, hat: prof.hat }
+      : { name: `${BOT_NAMES[i]} (bot)`, team, isBot: true, botLevel: level, hat: (i * 2) % HATS.length }),
   };
-  startGame(setup, 0, new LocalTransport(0), 'offline', '', { mode, level });
+  startGame(setup, 0, new LocalTransport(0), 'offline', '', { mode, level, laser });
 }
 
 handlers.offline = () => showOffline();
@@ -384,7 +391,11 @@ handlers.offlevel = (el) => {
   offLevel = Number(el.dataset.v);
   showOffline();
 };
-handlers.offstart = () => startOffline(offMode, offLevel);
+handlers.offlaser = (el) => {
+  offLaser = Number(el.dataset.v);
+  showOffline();
+};
+handlers.offstart = () => startOffline(offMode, offLevel, offLaser);
 
 handlers.tutorial = () => {
   const prof = loadProfile();
@@ -474,7 +485,11 @@ function showLobby(): void {
       body = `<span class="grow">${HATS[s.hat]?.icon ?? ''} ${esc(s.name)}${i === you ? ' (you)' : ''}</span>
         ${i === room.host ? '<span class="tag">👑 Host</span>' : s.ready ? '<span class="tag good">✔ Ready</span>' : '<span class="tag">Not ready</span>'}`;
     }
-    return `<div class="slot"><div class="swatch" style="background:${hex(color)}" title="${PLAYER_COLOR_NAMES[i]}"></div><span class="tag">Team ${s.team + 1}</span>${body}</div>`;
+    // only the host sees (and picks) who gets the secret Super Laser
+    const laser = isHost && s.kind !== 'open'
+      ? `<button class="btn small ${room.laserSlot === i ? 'green' : 'ghost'}" data-go="setlaser" data-slot="${room.laserSlot === i ? -1 : i}" title="Give the secret Super Laser to this player">⚡${room.laserSlot === i ? ' Laser' : ''}</button>`
+      : '';
+    return `<div class="slot"><div class="swatch" style="background:${hex(color)}" title="${PLAYER_COLOR_NAMES[i]}"></div><span class="tag">Team ${s.team + 1}</span>${body}${laser}</div>`;
   }).join('');
   const me = room.slots[you];
   setScreen(`<div class="card">
@@ -492,6 +507,7 @@ function showLobby(): void {
         ? `<button class="btn green" data-go="start" ${full && allReady ? '' : 'disabled'}>▶ Start game</button>`
         : `<button class="btn ${me?.ready ? 'ghost' : 'green'}" data-go="ready">${me?.ready ? 'Not ready' : '✔ I\'m ready!'}</button>`}
     </div>
+    ${isHost ? '<p class="hint">⚡ Secret: press ⚡ next to one player to give them the Super Laser (up to 3 per game). Only you can see this.</p>' : ''}
     ${isHost && !full ? '<p class="hint">Fill every slot with a friend or a bot to start.</p>' : ''}
     ${isHost && full && !allReady ? '<p class="hint">Waiting for everyone to press Ready.</p>' : ''}
   </div>`);
@@ -504,6 +520,7 @@ handlers.fillbots = () => {
     if (s.kind === 'open') net.send({ type: 'setBot', slot: i, botLevel: 2 });
   });
 };
+handlers.setlaser = (el) => net.send({ type: 'setLaser', slot: Number(el.dataset.slot) });
 handlers.ready = () => net.send({ type: 'ready', ready: !lobbyRoom?.slots[lobbyYou]?.ready });
 handlers.start = () => net.send({ type: 'start' });
 
@@ -615,44 +632,12 @@ function showSettings(): void {
     <div class="seg"><button class="${p.sound ? 'on' : ''}" data-go="snd" data-v="1">🔊 On</button><button class="${!p.sound ? 'on' : ''}" data-go="snd" data-v="0">🔇 Off</button></div>
     <h3>Graphics</h3>
     <div class="seg"><button class="${p.quality === 'high' ? 'on' : ''}" data-go="gfx" data-v="high">✨ Pretty (shadows)</button><button class="${p.quality === 'low' ? 'on' : ''}" data-go="gfx" data-v="low">⚡ Fast (for Chromebooks)</button></div>
-    <h3>Secret code</h3>
-    ${p.secret
-      ? '<p>🔓 <b>Super Laser unlocked!</b> Look for ⚡ at your headquarters and 🔴 in the build menu.</p><button class="btn ghost small" data-go="lock">Lock it again</button>'
-      : `<div class="row"><input type="password" id="secret" class="grow" maxlength="60" placeholder="Type the secret code" autocomplete="off" aria-label="Secret code" />
-      <button class="btn blue" data-go="unlock">Unlock</button></div>${secretMsg ? `<p style="color:#fca5a5">${esc(secretMsg)}</p>` : ''}`}
     <h3>Reset</h3>
     <button class="btn red small" data-go="reset">Reset my progress</button>
     <div class="row" style="margin-top:18px"><button class="btn ghost" data-go="menu">⬅ Back</button></div>
   </div>`);
 }
-handlers.settings = () => {
-  secretMsg = '';
-  showSettings();
-};
-let secretMsg = '';
-handlers.unlock = async () => {
-  const input = document.getElementById('secret') as HTMLInputElement | null;
-  const code = input?.value ?? '';
-  if (await checkSecretCode(code)) {
-    const p = loadProfile();
-    p.secret = normalizeSecretCode(code);
-    saveProfile(p);
-    secretMsg = '';
-    net.refreshHello();
-    sfx('levelup');
-  } else {
-    secretMsg = globalThis.crypto?.subtle ? 'That is not the secret code.' : 'Open the game over https to use the secret code.';
-    sfx('error');
-  }
-  showSettings();
-};
-handlers.lock = () => {
-  const p = loadProfile();
-  p.secret = '';
-  saveProfile(p);
-  net.refreshHello();
-  showSettings();
-};
+handlers.settings = () => showSettings();
 handlers.snd = (el) => {
   const p = loadProfile();
   p.sound = el.dataset.v === '1';

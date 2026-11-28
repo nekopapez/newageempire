@@ -26,16 +26,18 @@ export interface RoomInfo {
   slots: LobbySlot[];
   isPublic: boolean;
   started: boolean;
+  laserSlot: number; // only sent to the host; -1 for everyone else (it is a secret)
 }
 
 export type ClientMsg =
-  | { type: 'hello'; name: string; hat: number; token?: string; version?: string; secret?: string }
+  | { type: 'hello'; name: string; hat: number; token?: string; version?: string }
   | { type: 'create'; mode: GameMode; isPublic: boolean }
   | { type: 'join'; code: string }
   | { type: 'quick' }
   | { type: 'leave' }
   | { type: 'ready'; ready: boolean }
   | { type: 'setBot'; slot: number; botLevel: number } // botLevel < 0 removes the bot
+  | { type: 'setLaser'; slot: number } // host only: who gets the secret Super Laser (-1 = nobody)
   | { type: 'start' }
   | { type: 'cmd'; c: Command }
   | { type: 'hash'; t: number; h: number }

@@ -39,6 +39,7 @@ export function hashState(s: GameState): number {
     h.bool(p.alive);
     h.int(p.castleId);
     h.bool(p.secret);
+    h.int(p.lasersMade);
     h.int(p.tech.length);
     for (const t of p.tech) h.int(t);
     h.int(p.allies);

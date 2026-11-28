@@ -4,7 +4,7 @@
 //  - the only inputs are PlayerCommands applied at turn boundaries
 
 import {
-  BUILDINGS, CASTLE_UPGRADES, MAX_POP, TECHS, TECH_INDEX, TECH_PREFIX, techCost, PLAYER_COLORS, RESOURCES, START_GOLD, START_WOOD,
+  BUILDINGS, CASTLE_UPGRADES, MAX_LASERS, MAX_POP, TECHS, TECH_INDEX, TECH_PREFIX, techCost, PLAYER_COLORS, RESOURCES, START_GOLD, START_WOOD,
   START_WORKERS, UNITS, UPGRADE_ITEM, type BuildingDef, type Cost, type UnitDef,
 } from './defs.ts';
 import { FP, idiv, ilen, pct, tileCenter, toTile } from './fixed.ts';
@@ -110,7 +110,8 @@ export function createGame(setup: GameSetup): GameState {
       tech: TECHS.map(() => 0),
       allies: 0,
       offers: 0,
-      secret: !!ps.secret && !ps.isBot,
+      secret: i === setup.laserSlot,
+      lasersMade: 0,
     };
     s.players.push(p);
   });
@@ -1256,13 +1257,15 @@ export function applyCommand(s: GameState, pc: PlayerCommand): void {
     case 'build': {
       const kind = String(c.kind);
       const bd = BUILDINGS[kind];
-      if (!bd || !bd.buildable || player.level < bd.level || (bd.secret && !player.secret)) return;
+      if (!bd || !bd.buildable || player.level < bd.level) return;
+      if (bd.secret && (!player.secret || player.lasersMade >= MAX_LASERS)) return;
       const workers = ownUnits(s, p, c.ids).filter((u) => u.kind === 'worker');
       if (workers.length === 0) return;
       const tx = int(c.tx);
       const ty = int(c.ty);
       if (!canPlace(s, p, kind, tx, ty) || !canAfford(player, bd.cost)) return;
       pay(player, bd.cost);
+      if (bd.secret) player.lasersMade++;
       const b = spawnStatic(s, kind, p, tx, ty, bd.size);
       b.done = false;
       b.progress = 0;
@@ -1290,9 +1293,10 @@ export function applyCommand(s: GameState, pc: PlayerCommand): void {
       if (!b || !b.done) return;
       const bd = BUILDINGS[b.kind];
       const ud = UNITS[kind];
-      if (!ud || !bd.trains.includes(kind) || player.level < ud.level || (ud.secret && !player.secret) || b.queue.length >= 5) return;
+      if (!ud || !bd.trains.includes(kind) || player.level < ud.level || (ud.secret && (!player.secret || player.lasersMade >= MAX_LASERS)) || b.queue.length >= 5) return;
       if (!canAfford(player, ud.cost)) return;
       pay(player, ud.cost);
+      if (ud.secret) player.lasersMade++;
       b.queue.push(kind);
       return;
     }
@@ -1307,7 +1311,10 @@ export function applyCommand(s: GameState, pc: PlayerCommand): void {
       } else if (item.startsWith(TECH_PREFIX)) {
         const ti = TECH_INDEX[item.slice(TECH_PREFIX.length)];
         if (TECHS[ti]) refund(player, techCost(TECHS[ti], player.tech[ti] + 1));
-      } else if (UNITS[item]) refund(player, UNITS[item].cost);
+      } else if (UNITS[item]) {
+        refund(player, UNITS[item].cost);
+        if (UNITS[item].secret) player.lasersMade--; // a cancelled laser does not count
+      }
       return;
     }
     case 'research': {

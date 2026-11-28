@@ -196,35 +196,56 @@ describe('flyers', () => {
 });
 
 describe('secret super laser', () => {
-  const secretGame = (secret: boolean): GameState => {
-    const s = createGame({ seed: 77, mode: '1v1', players: [
-      { name: 'A', team: 0, isBot: false, botLevel: 0, hat: 0, secret },
-      { name: 'B', team: 1, isBot: true, botLevel: 0, hat: 0, secret: true },
+  const laserGame = (laserSlot: number): GameState => {
+    const s = createGame({ seed: 77, mode: '1v1', laserSlot, players: [
+      { name: 'A', team: 0, isBot: false, botLevel: 0, hat: 0 },
+      { name: 'B', team: 1, isBot: true, botLevel: 0, hat: 0 },
     ] });
-    s.players[0].wood = 50;
+    for (const p of s.players) { p.wood = 10_000; p.gold = 10_000; }
     return s;
   };
+  const hqOf = (s: GameState, p: number) => s.byId.get(s.players[p].castleId) as Entity;
 
-  it('only a player with the secret code can make laser tanks and towers', () => {
-    for (const secret of [false, true]) {
-      const s = secretGame(secret);
-      const hq = s.byId.get(s.players[0].castleId) as Entity;
+  it('only the picked player can make laser tanks and towers', () => {
+    for (const laserSlot of [-1, 0, 1]) {
+      const s = laserGame(laserSlot);
+      expect(s.players.map((p) => p.secret)).toEqual([laserSlot === 0, laserSlot === 1]);
+      const hq = hqOf(s, 0);
       cmd(s, 0, { t: 'train', b: hq.id, kind: 'lasertank' });
-      expect(hq.queue.includes('lasertank')).toBe(secret);
+      expect(hq.queue.includes('lasertank')).toBe(laserSlot === 0);
       const w = s.entities.find((e) => e.owner === 0 && e.kind === 'worker') as Entity;
       cmd(s, 0, { t: 'build', ids: [w.id], kind: 'lasertower', tx: 4, ty: 14 });
-      expect(s.entities.some((e) => e.kind === 'lasertower')).toBe(secret);
+      expect(s.entities.some((e) => e.kind === 'lasertower')).toBe(laserSlot === 0);
     }
   });
 
-  it('bots never get the secret, even if the setup says so', () => {
-    expect(secretGame(true).players[1].secret).toBe(false);
+  it('allows only 3 lasers per game, tanks and towers together; a cancelled one does not count', () => {
+    const s = laserGame(0);
+    const hq = hqOf(s, 0);
+    const w = s.entities.find((e) => e.owner === 0 && e.kind === 'worker') as Entity;
+    cmd(s, 0, { t: 'build', ids: [w.id], kind: 'lasertower', tx: 4, ty: 14 });
+    cmd(s, 0, { t: 'train', b: hq.id, kind: 'lasertank' });
+    cmd(s, 0, { t: 'train', b: hq.id, kind: 'lasertank' });
+    cmd(s, 0, { t: 'cancel', b: hq.id });
+    cmd(s, 0, { t: 'train', b: hq.id, kind: 'lasertank' });
+    cmd(s, 0, { t: 'train', b: hq.id, kind: 'lasertank' }); // a 4th: refused
+    cmd(s, 0, { t: 'build', ids: [w.id], kind: 'lasertower', tx: 4, ty: 17 }); // refused too
+    expect(hq.queue.filter((k) => k === 'lasertank').length).toBe(2);
+    expect(s.entities.filter((e) => e.kind === 'lasertower').length).toBe(1);
+    expect(s.players[0].lasersMade).toBe(3);
   });
 
-  it('costs 1 wood and zaps everyone near the target for 100 every 5 seconds', () => {
-    const s = secretGame(true);
-    expect(UNITS.lasertank.cost).toEqual({ wood: 1, gold: 0 });
-    expect(BUILDINGS.lasertower.cost).toEqual({ wood: 1, gold: 0 });
+  it('is the most expensive thing to buy', () => {
+    const total = (c: { wood: number; gold: number }) => c.wood + c.gold;
+    const laser = Math.min(total(UNITS.lasertank.cost), total(BUILDINGS.lasertower.cost));
+    for (const d of [...Object.values(UNITS), ...Object.values(BUILDINGS)]) {
+      if (!d.secret) expect(total(d.cost)).toBeLessThan(laser);
+    }
+    for (const t of TECHS) for (let lv = 1; lv <= t.levels; lv++) expect(total(techCost(t, lv))).toBeLessThan(laser);
+  });
+
+  it('zaps everyone near the target for 100 every 5 seconds', () => {
+    const s = laserGame(0);
     const laser = spawn(s, 'lasertank', 0, 30, 30);
     const a = spawn(s, 'rifleman', 1, 36, 30);
     const b = spawn(s, 'rifleman', 1, 36, 31);

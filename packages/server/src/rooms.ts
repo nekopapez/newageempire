@@ -19,7 +19,6 @@ export class Session {
   token = randomBytes(12).toString('hex');
   name = 'Player';
   hat = 0;
-  secret = false; // proved it knows the secret code
   ws: WebSocket | null = null;
   room: Room | null = null;
   slot = -1;
@@ -40,6 +39,7 @@ export class Room {
   members: Array<Session | null>;
   host = 0;
   started = false;
+  laserSlot = -1; // who gets the secret Super Laser; only the host sees and sets it
   setup: GameSetup | null = null;
   turns: TurnMsg[] = [];
   pending: PlayerCommand[] = [];
@@ -58,10 +58,16 @@ export class Room {
       kind: 'open', name: '', team, ready: false, botLevel: 2, hat: 0, connected: false,
     }));
     this.members = this.slots.map(() => null);
+    // friends-only rooms: the host (who made the room) gets it unless they pick someone else;
+    // public rooms with strangers start with nobody
+    this.laserSlot = isPublic ? -1 : 0;
   }
 
-  info(): RoomInfo {
-    return { code: this.code, mode: this.mode, host: this.host, slots: this.slots, isPublic: this.isPublic, started: this.started };
+  info(forSlot = -1): RoomInfo {
+    return {
+      code: this.code, mode: this.mode, host: this.host, slots: this.slots, isPublic: this.isPublic, started: this.started,
+      laserSlot: forSlot === this.host ? this.laserSlot : -1,
+    };
   }
 
   broadcast(msg: ServerMsg): void {
@@ -70,7 +76,7 @@ export class Room {
   }
 
   sendRoom(): void {
-    this.members.forEach((m, i) => m?.send({ type: 'room', room: this.info(), you: i }));
+    this.members.forEach((m, i) => m?.send({ type: 'room', room: this.info(i), you: i }));
   }
 
   openSlot(): number {
@@ -117,8 +123,8 @@ export class Room {
         isBot: s.kind === 'bot',
         botLevel: s.botLevel,
         hat: s.hat,
-        secret: s.kind === 'human' && !!this.members[i]?.secret,
       })),
+      laserSlot: this.laserSlot,
     };
     this.members.forEach((m, i) => m?.send({ type: 'start', setup: this.setup as GameSetup, you: i, code: this.code }));
     this.startAt = Date.now();
@@ -268,6 +274,13 @@ export class Lobby {
         room.slots[sess.slot].ready = !!msg.ready;
         room.sendRoom();
         return;
+      case 'setLaser': {
+        if (!room || room.started || room.host !== sess.slot) return;
+        const slot = msg.slot | 0;
+        room.laserSlot = slot >= 0 && slot < room.slots.length ? slot : -1;
+        room.sendRoom();
+        return;
+      }
       case 'setBot': {
         if (!room || room.started || room.host !== sess.slot) return;
         const slot = msg.slot | 0;
