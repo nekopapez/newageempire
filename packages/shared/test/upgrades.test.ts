@@ -244,15 +244,16 @@ describe('secret super laser', () => {
     for (const t of TECHS) for (let lv = 1; lv <= t.levels; lv++) expect(total(techCost(t, lv))).toBeLessThan(laser);
   });
 
-  it('zaps everyone near the target for 100 every 5 seconds', () => {
+  it('never runs out: zaps one enemy for 50 every 2 seconds, and people have 50 health', () => {
     const s = laserGame(0);
+    expect([UNITS.worker.hp, UNITS.rifleman.hp, UNITS.sniper.hp]).toEqual([50, 50, 50]);
     const laser = spawn(s, 'lasertank', 0, 30, 30);
     const a = spawn(s, 'rifleman', 1, 36, 30);
     const b = spawn(s, 'rifleman', 1, 36, 31);
     for (const e of [a, b]) { e.maxHp = 1000; e.hp = 1000; e.scanAt = 1 << 30; }
     cmd(s, 0, { t: 'attack', ids: [laser.id], target: a.id });
-    run(s, 20 * 5 + 2); // two shots: one right away, one 5 seconds later
-    expect(a.hp).toBe(800);
-    expect(b.hp).toBe(800);
+    run(s, 20 * 10 + 2); // 10 seconds: a shot right away, then one every 2 seconds
+    expect(a.hp).toBe(1000 - 6 * 50);
+    expect(b.hp).toBe(1000); // one target per zap
   });
 });

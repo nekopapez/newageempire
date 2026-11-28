@@ -33,7 +33,8 @@ Whoever sets up the game picks one player to get the secret Super Laser: on the 
 screen, or with the ⚡ buttons the host sees in an online room (only the host sees them). That
 player can make the ⚡ Super Laser Tank (from the headquarters) and the 🔴 Super Laser Tower (in the
 build menu), at most 3 lasers per game in total. They are the most expensive things in the game
-(600 wood + 600 oil) and zap the target and every enemy next to it for 100 damage every 5 seconds.
+(1,000 wood + 1,000 oil) and never run out of shots: they zap one enemy for 50 damage every 2 seconds.
+Soldiers and engineers have 50 health, so one zap takes out one person.
 Everyone else never sees them.
 
 Internally the headquarters is still the `castle` entity kind and oil is the `gold` resource,

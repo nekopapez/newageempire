@@ -133,17 +133,17 @@ function building(b: Partial<BuildingDef> & Pick<BuildingDef, 'kind' | 'name' | 
 export const UNITS: Record<string, UnitDef> = {
   worker: unit({
     kind: 'worker', name: 'Engineer', icon: '👷', desc: 'Cuts wood, pumps oil and builds.',
-    hp: 40, speed: 82, armor: 'worker', atk: 3, cooldown: 25,
+    hp: 50, speed: 82, armor: 'worker', atk: 3, cooldown: 25,
     cost: { wood: 0, gold: 30 }, trainTime: 160, carry: 10, gatherTicks: 8,
   }),
   rifleman: unit({
     kind: 'rifleman', name: 'Rifleman', icon: '🪖', desc: 'Tough soldier. Beats jeeps.',
-    hp: 110, speed: 77, armor: 'infantry', atk: 10, cooldown: 20,
+    hp: 50, speed: 77, armor: 'infantry', atk: 10, cooldown: 20,
     bonus: { cavalry: 175 }, cost: { wood: 20, gold: 40 }, trainTime: 240,
   }),
   sniper: unit({
     kind: 'sniper', name: 'Sniper', icon: '🎯', desc: 'Shoots from far away. Beats riflemen.',
-    hp: 55, speed: 82, armor: 'sniper', atk: 7, range: 5 * 1024, cooldown: 26, sight: 8,
+    hp: 50, speed: 82, armor: 'sniper', atk: 7, range: 5 * 1024, cooldown: 26, sight: 8,
     bonus: { infantry: 175 }, cost: { wood: 35, gold: 25 }, trainTime: 240,
   }),
   jeep: unit({
@@ -246,9 +246,9 @@ export const UNITS: Record<string, UnitDef> = {
 
   // ---- secret: only for players who know the secret code
   lasertank: unit({
-    kind: 'lasertank', name: 'Super Laser Tank', icon: '⚡', desc: 'SECRET! Zaps everything near its target for 100 damage every 5 seconds. Only 3 lasers per game.',
-    hp: 800, speed: 160, armor: 'cavalry', atk: 100, range: 9 * 1024, cooldown: 100, sight: 11,
-    splash: 1100, splashFull: true, armorPts: 4, cost: { wood: 600, gold: 600 }, trainTime: 200, radius: 420, secret: true,
+    kind: 'lasertank', name: 'Super Laser Tank', icon: '⚡', desc: 'SECRET! Never runs out: zaps one enemy for 50 damage every 2 seconds. Only 3 lasers per game.',
+    hp: 800, speed: 160, armor: 'cavalry', atk: 50, range: 9 * 1024, cooldown: 40, sight: 11,
+    armorPts: 4, cost: { wood: 1000, gold: 1000 }, trainTime: 200, radius: 420, secret: true,
   }),
 };
 
@@ -325,9 +325,9 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     size: 1, hp: 550, cost: { wood: 25, gold: 0 }, buildTime: 90, sight: 2, gate: true,
   }),
   lasertower: building({
-    kind: 'lasertower', name: 'Super Laser Tower', icon: '🔴', desc: 'SECRET! Zaps enemies (even aircraft) for 100 damage every 5 seconds. Only 3 lasers per game.',
-    size: 1, hp: 2000, cost: { wood: 600, gold: 600 }, buildTime: 200, atk: 100, range: 10 * 1024,
-    cooldown: 100, sight: 11, tower: true, splash: 1100, splashFull: true, secret: true,
+    kind: 'lasertower', name: 'Super Laser Tower', icon: '🔴', desc: 'SECRET! Never runs out: zaps one enemy (even aircraft) for 50 damage every 2 seconds. Only 3 lasers per game.',
+    size: 1, hp: 2000, cost: { wood: 1000, gold: 1000 }, buildTime: 200, atk: 50, range: 10 * 1024,
+    cooldown: 40, sight: 11, tower: true, secret: true,
   }),
 };
 
