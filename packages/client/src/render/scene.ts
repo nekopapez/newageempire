@@ -82,17 +82,18 @@ const AZ = new THREE.Vector3(0, 0, 1);
 /** Flyers cruise this high above the ground. */
 export const FLY_HEIGHT = 2.4;
 
-type ShotStyle = 'arrow' | 'bolt' | 'rock' | 'boulder' | 'cannon' | 'fire';
+type ShotStyle = 'arrow' | 'bolt' | 'rock' | 'boulder' | 'cannon' | 'fire' | 'laser';
 const SHOT: Record<string, ShotStyle> = {
   mortar: 'rock', artillery: 'boulder', aatruck: 'bolt', aatower: 'bolt',
   rocketlauncher: 'fire', battleship: 'cannon', missiletower: 'fire', tank: 'cannon', destroyer: 'cannon',
-  jet: 'fire', helicopter: 'fire', torpedoboat: 'fire',
+  jet: 'fire', helicopter: 'fire', torpedoboat: 'fire', bomber: 'rock', stealthjet: 'bolt',
+  lasertank: 'laser', lasertower: 'laser',
 };
 
 const BUILDING_HEIGHT: Record<string, number> = {
   castle: 1.4, tower: 2.1, barracks: 1.4, motorpool: 1.3, factory: 1.6, house: 1.3, storehouse: 1.0,
   dock: 1.0, wall: 1.1, gate: 1.4, tree: 1.5, goldmine: 1.1,
-  armory: 1.0, airfield: 1.7, aatower: 1.2, mgnest: 0.85, missiletower: 1.3,
+  bigwall: 2.4, lasertower: 2.25, armory: 1.0, airfield: 1.7, aatower: 1.2, mgnest: 0.85, missiletower: 1.3,
 };
 
 export function teamColor(hex: number, variant: 'team' | 'teamDark' | 'teamLight'): THREE.Color {
@@ -472,12 +473,13 @@ export class Renderer {
             case 'bolt': mesh.scale.set(0.08, 0.08, 0.5); mat.color.set(0xe5e7eb); mat.emissive.set(0x7dd3fc); speed = 22; arc = dist * 0.03; break;
             case 'cannon': mesh.scale.set(0.17, 0.17, 0.17); mat.color.set(0x111827); speed = 13; arc = dist * 0.12; break;
             case 'fire': mesh.scale.set(0.24, 0.24, 0.24); mat.color.set(0xf97316); mat.emissive.set(0xc2410c); speed = 11; arc = dist * 0.04; break;
+            case 'laser': mesh.scale.set(0.14, 0.14, dist); mat.color.set(0xfb7185); mat.emissive.set(0xe11d48); arc = 0; break;
             default: mesh.scale.set(0.04, 0.04, 0.5); mat.color.set(0xfde047); mat.emissive.set(0xca8a04); speed = 30; arc = 0; // bullet tracer
           }
           mesh.position.copy(from);
           this.scene.add(mesh);
           if (style === 'cannon') this.burst(from.x, from.y, from.z, 6, 0xd6d3d1, 0.8, 0.18, 0.7, -0.5);
-          this.projectiles.push({ mesh, from, to, t0: this.time, dur: Math.max(0.12, dist / speed), arc, splash: lob || style === 'cannon' || style === 'fire', style });
+          this.projectiles.push({ mesh, from, to, t0: this.time, dur: style === 'laser' ? 0.35 : Math.max(0.12, dist / speed), arc, splash: lob || style === 'cannon' || style === 'fire', style });
         } else {
           this.burst(ev.tx / FP, toAir ? FLY_HEIGHT + 0.5 : 0.5, ev.ty / FP, 3, 0xfff7c2, 1.5, 0.06, 0.3, 4);
         }
@@ -772,13 +774,24 @@ export class Renderer {
         this.scene.remove(p.mesh);
         this.projPool.push(p.mesh);
         this.projectiles.splice(i, 1);
-        if (p.style === 'fire') {
+        if (p.style === 'laser') {
+          this.burst(p.to.x, p.to.y, p.to.z, 16, 0xf43f5e, 3, 0.14, 0.6, -1);
+          this.burst(p.to.x, p.to.y, p.to.z, 10, 0xe879f9, 2, 0.1, 0.5, -1);
+        } else if (p.style === 'fire') {
           this.burst(p.to.x, p.to.y, p.to.z, 10, 0xf97316, 2, 0.14, 0.6, -1);
           this.burst(p.to.x, p.to.y, p.to.z, 6, 0xfde047, 1.5, 0.1, 0.5, -1);
         } else if (p.style === 'cannon') {
           this.burst(p.to.x, 0.3, p.to.z, 14, 0x1f2937, 3, 0.14, 0.8);
           this.burst(p.to.x, 0.4, p.to.z, 8, 0xfb923c, 2, 0.16, 0.4, -1);
         } else if (p.splash) this.burst(p.to.x, 0.3, p.to.z, p.style === 'boulder' ? 20 : 12, 0xa8a29e, 2.5, 0.12, 0.8);
+        continue;
+      }
+      if (p.style === 'laser') {
+        // a beam from the gun to the target that flashes and thins out
+        p.mesh.position.lerpVectors(p.from, p.to, 0.5);
+        p.mesh.lookAt(p.to);
+        const w = 0.16 * (1 - t) + 0.02;
+        p.mesh.scale.set(w, w, p.from.distanceTo(p.to));
         continue;
       }
       const pos = new THREE.Vector3().lerpVectors(p.from, p.to, t);

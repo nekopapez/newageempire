@@ -98,6 +98,7 @@ export interface Player {
   allies: number; // bitmask of player slots we are allied with (always mutual)
   offers: number; // bitmask of player slots we offered an alliance to
   stats: PlayerStats;
+  secret: boolean; // unlocked the Super Laser with the secret code
 }
 
 export interface GameMap {
@@ -166,6 +167,7 @@ export interface PlayerSetup {
   isBot: boolean;
   botLevel: number;
   hat: number;
+  secret?: boolean; // knows the secret code (checked by the relay server online)
 }
 
 export interface GameSetup {

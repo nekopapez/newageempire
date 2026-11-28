@@ -257,7 +257,7 @@ export class Input {
         return;
       }
       this.updateGhost(sx, sy);
-      if (!touch) this.placeNow(shift || g.placing.kind === 'wall');
+      if (!touch) this.placeNow(shift || g.placing.kind === 'wall' || g.placing.kind === 'bigwall');
       else this.hud.refresh();
       return;
     }

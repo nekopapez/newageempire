@@ -8,10 +8,11 @@ down the enemy headquarters, against bots or friends online.
 It is a modern remake of [MiniEmpire](https://github.com/nekopapez/miniempire) and runs on the same engine.
 
 - **Blocky 3D** look (Three.js), runs on Chromebooks and tablets (touch supported)
+- **Big maps**: 96×96 tiles for 1 vs 1, 120×120 for 2 vs 2 and free-for-all
 - **Online multiplayer** with 4-letter room codes: 1v1, 2v2, or free-for-all with up to 4 players; bots fill empty slots
 - **Deterministic lockstep networking**: only commands travel over the network
 - **Kid-safe**: no accounts, no personal info, no free-text chat (quick-chat buttons and emotes only), no ads or purchases
-- **Upgrades** (armory, headquarters, war factory, naval yard, airfield), **vehicles** (demolition truck, anti-air truck, tank, mortar, artillery, rocket launcher), **ships** (landing craft, patrol boat, destroyer, torpedo boat, battleship), **aircraft** (scout helicopter, attack helicopter, fighter jet) and **defenses** (guard tower, anti-air battery, machine-gun nest, missile battery)
+- **Upgrades** (armory, headquarters, war factory, naval yard, airfield), **vehicles** (demolition truck, anti-air truck, tank, mortar, artillery, rocket launcher), **ships** (landing craft, patrol boat, destroyer, torpedo boat, battleship), **aircraft** (scout helicopter, attack helicopter, fighter jet, bomber plane, stealth fighter) and **defenses** (guard tower, anti-air battery, machine-gun nest, missile battery, fortress wall)
 - **Alliances** in free-for-all games: offer, accept, break at any time; allies share vision and can win together
 - Tutorial, cosmetic hats unlocked with XP, replays, sound effects
 
@@ -24,7 +25,15 @@ It is a modern remake of [MiniEmpire](https://github.com/nekopapez/miniempire) a
 | 🅿️ Motor Pool | 🚙 Jeep (beats snipers) |
 | 🏭 War Factory | 🚚 Demolition Truck, 📡 Anti-Air Truck, 🛡️ Tank, 💥 Mortar Team, 🎇 Artillery, 🚀 Rocket Launcher |
 | ⚓ Naval Yard | 🛥️ Landing Craft, 🚤 Patrol Boat, 🚢 Destroyer, 🌊 Torpedo Boat, ⛴️ Battleship |
-| 🛫 Airfield | 🚁 Scout Helicopter, 🚁 Attack Helicopter, ✈️ Fighter Jet |
+| 🛫 Airfield | 🚁 Scout Helicopter, 🚁 Attack Helicopter, ✈️ Fighter Jet, 🛩️ Bomber Plane, 🦇 Stealth Fighter |
+
+### Secret weapon
+
+Players who type the secret code in ⚙️ Settings get the ⚡ Super Laser Tank (from the headquarters)
+and the 🔴 Super Laser Tower (in the build menu). Both cost 1 wood and zap the target and every
+enemy next to it for 100 damage every 5 seconds. Everyone else never sees them. Only a SHA-256
+fingerprint of the code is in this repository (`packages/shared/src/secret.ts`); in online games
+the relay server checks the code, so editing the page does not unlock it.
 
 Internally the headquarters is still the `castle` entity kind and oil is the `gold` resource,
 so the simulation, bots and network code stay identical to MiniEmpire's.

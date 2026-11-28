@@ -110,6 +110,7 @@ export function createGame(setup: GameSetup): GameState {
       tech: TECHS.map(() => 0),
       allies: 0,
       offers: 0,
+      secret: !!ps.secret && !ps.isBot,
     };
     s.players.push(p);
   });
@@ -482,11 +483,11 @@ function damage(s: GameState, attacker: Entity, atk: number, bonus: UnitDef['bon
   }
 }
 
-function hit(s: GameState, e: Entity, t: Entity, atk: number, bonus: UnitDef['bonus'], ranged: boolean, splash: number): void {
+function hit(s: GameState, e: Entity, t: Entity, atk: number, bonus: UnitDef['bonus'], ranged: boolean, splash: number, splashFull = false): void {
   s.events.push({ e: 'attack', from: e.id, to: t.id, ranged, kind: e.kind, x: e.x, y: e.y, tx: t.x, ty: t.y });
   damage(s, e, atk, bonus, t);
   if (splash > 0) {
-    const half = idiv(atk, 2);
+    const half = splashFull ? atk : idiv(atk, 2);
     const w = s.map.w;
     const cx = toTile(t.x);
     const cy = toTile(t.y);
@@ -657,7 +658,7 @@ function updateUnit(s: GameState, e: Entity, d: UnitDef): void {
         }
         stopMoving(e);
         if (e.cooldown === 0) {
-          hit(s, e, t, statAtk(s, e.owner, e.kind), d.bonus, d.range > FP, d.splash);
+          hit(s, e, t, statAtk(s, e.owner, e.kind), d.bonus, d.range > FP, d.splash, d.splashFull);
           e.cooldown = d.cooldown;
         }
         return;
@@ -901,7 +902,7 @@ function updateBuilding(s: GameState, b: Entity, d: BuildingDef): void {
       const range = statRange(s, b.owner, b.kind);
       const t = findEnemy(s, b, idiv(range, FP) + 1, (t) => buildingCanTarget(d, t));
       if (t && distToEdge(b.x, b.y, t) <= range) {
-        hit(s, b, t, statAtk(s, b.owner, b.kind), d.bonus, true, d.splash);
+        hit(s, b, t, statAtk(s, b.owner, b.kind), d.bonus, true, d.splash, d.splashFull);
         b.cooldown = d.cooldown;
       }
     }
@@ -972,9 +973,21 @@ function separate(s: GameState): void {
             dist = ilen(dx, dy);
           }
           const push = idiv((minD - dist) * 3, 8);
-          const px = idiv(dx * push, dist);
-          const py = idiv(dy * push, dist);
-          tryShift(s, a, -px, -py);
+          let px = idiv(dx * push, dist);
+          let py = idiv(dy * push, dist);
+          // Two units both walking somewhere also step sideways ("keep right"),
+          // so units meeting head-on slide past each other instead of
+          // pushing straight back forever.
+          let sx = 0;
+          let sy = 0;
+          if (a.pathIdx < a.path.length && b.pathIdx < b.path.length) {
+            const side = idiv(push, 2) + 8;
+            sx = idiv(-dy * side, dist);
+            sy = idiv(dx * side, dist);
+          }
+          tryShift(s, a, -px + sx, -py + sy);
+          px -= sx;
+          py -= sy;
           tryShift(s, b, px, py);
         }
       }
@@ -1243,7 +1256,7 @@ export function applyCommand(s: GameState, pc: PlayerCommand): void {
     case 'build': {
       const kind = String(c.kind);
       const bd = BUILDINGS[kind];
-      if (!bd || !bd.buildable || player.level < bd.level) return;
+      if (!bd || !bd.buildable || player.level < bd.level || (bd.secret && !player.secret)) return;
       const workers = ownUnits(s, p, c.ids).filter((u) => u.kind === 'worker');
       if (workers.length === 0) return;
       const tx = int(c.tx);
@@ -1277,7 +1290,7 @@ export function applyCommand(s: GameState, pc: PlayerCommand): void {
       if (!b || !b.done) return;
       const bd = BUILDINGS[b.kind];
       const ud = UNITS[kind];
-      if (!ud || !bd.trains.includes(kind) || player.level < ud.level || b.queue.length >= 5) return;
+      if (!ud || !bd.trains.includes(kind) || player.level < ud.level || (ud.secret && !player.secret) || b.queue.length >= 5) return;
       if (!canAfford(player, ud.cost)) return;
       pay(player, ud.cost);
       b.queue.push(kind);

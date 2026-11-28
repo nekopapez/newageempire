@@ -1,11 +1,12 @@
 // NewAgeEmpire relay server: static file hosting + WebSocket lockstep relay.
 
 import { createServer } from 'node:http';
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import type { ClientMsg } from '@mini/shared';
+import { SECRET_CODE_SHA256, normalizeSecretCode, type ClientMsg } from '@mini/shared';
 import { Lobby, Session } from './rooms.ts';
 import { simVersion } from '../../../scripts/sim-version.mjs';
 
@@ -90,6 +91,8 @@ wss.on('connection', (ws) => {
       }
       sess.name = String(msg.name ?? 'Player').replace(/[^\w ]/g, '').slice(0, 20) || 'Player';
       sess.hat = Math.max(0, Math.min(9, Number(msg.hat) | 0));
+      sess.secret = typeof msg.secret === 'string' && msg.secret.length < 100
+        && createHash('sha256').update(normalizeSecretCode(msg.secret)).digest('hex') === SECRET_CODE_SHA256;
       return;
     }
     if (msg.type === 'hello') return;

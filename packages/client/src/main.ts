@@ -1,13 +1,13 @@
 import './styles.css';
 import {
-  BOT_LEVELS, MODE_NAMES, TECHS, TECH_INDEX, MODE_SLOTS, PLAYER_COLORS, PLAYER_COLOR_NAMES, EMOTES, QUICK_CHAT, cleanCode,
+  BOT_LEVELS, MODE_NAMES, TECHS, TECH_INDEX, MODE_SLOTS, PLAYER_COLORS, PLAYER_COLOR_NAMES, EMOTES, QUICK_CHAT, cleanCode, normalizeSecretCode,
   type GameMode, type GameSetup, type RoomInfo, type ServerMsg,
 } from '@mini/shared';
 import { sfx, unlockAudio } from './audio.ts';
 import { GameSession, loadReplays, replayTurns, storeReplay, type SavedReplay, type SessionKind } from './game.ts';
 import { Input } from './input.ts';
 import { LocalTransport, OnlineTransport, ReplayTransport, net, type GameTransport } from './net.ts';
-import { HATS, addXp, levelFor, loadProfile, randomName, saveProfile } from './profile.ts';
+import { HATS, addXp, checkSecretCode, levelFor, loadProfile, randomName, saveProfile } from './profile.ts';
 import { Overlay } from './render/overlay.ts';
 import { Renderer } from './render/scene.ts';
 import { Tutorial } from './tutorial.ts';
@@ -124,7 +124,7 @@ function playEventSounds(g: GameSession, r: Renderer, events: import('@mini/shar
     switch (ev.e) {
       case 'attack':
         if (!g.visibleAt(ev.x, ev.y) && !g.visibleAt(ev.tx, ev.ty)) break;
-        sfx((ev.kind === 'mortar' || ev.kind === 'artillery' || ev.kind === 'rocketlauncher' || ev.kind === 'battleship' || ev.kind === 'missiletower' || ev.kind === 'tank') ? 'boom' : ev.ranged ? 'arrow' : 'sword', vol(ev.x, ev.y) * 0.7);
+        sfx(ev.kind === 'lasertank' || ev.kind === 'lasertower' ? 'laser' : (ev.kind === 'bomber' || ev.kind === 'mortar' || ev.kind === 'artillery' || ev.kind === 'rocketlauncher' || ev.kind === 'battleship' || ev.kind === 'missiletower' || ev.kind === 'tank') ? 'boom' : ev.ranged ? 'arrow' : 'sword', vol(ev.x, ev.y) * 0.7);
         break;
       case 'death':
         if (ev.building) sfx('collapse', Math.max(0.4, vol(ev.x, ev.y)));
@@ -369,7 +369,7 @@ function startOffline(mode: GameMode, level: number): void {
     seed: (Math.random() * 2 ** 31) | 0,
     mode,
     players: teams.map((team, i) => i === 0
-      ? { name: prof.name, team, isBot: false, botLevel: 0, hat: prof.hat }
+      ? { name: prof.name, team, isBot: false, botLevel: 0, hat: prof.hat, secret: !!prof.secret }
       : { name: `${['', 'Sir Clank', 'Lady Bolt', 'Baron Gear'][i]} (bot)`, team, isBot: true, botLevel: level, hat: (i * 2) % HATS.length }),
   };
   startGame(setup, 0, new LocalTransport(0), 'offline', '', { mode, level });
@@ -615,12 +615,44 @@ function showSettings(): void {
     <div class="seg"><button class="${p.sound ? 'on' : ''}" data-go="snd" data-v="1">🔊 On</button><button class="${!p.sound ? 'on' : ''}" data-go="snd" data-v="0">🔇 Off</button></div>
     <h3>Graphics</h3>
     <div class="seg"><button class="${p.quality === 'high' ? 'on' : ''}" data-go="gfx" data-v="high">✨ Pretty (shadows)</button><button class="${p.quality === 'low' ? 'on' : ''}" data-go="gfx" data-v="low">⚡ Fast (for Chromebooks)</button></div>
+    <h3>Secret code</h3>
+    ${p.secret
+      ? '<p>🔓 <b>Super Laser unlocked!</b> Look for ⚡ at your headquarters and 🔴 in the build menu.</p><button class="btn ghost small" data-go="lock">Lock it again</button>'
+      : `<div class="row"><input type="password" id="secret" class="grow" maxlength="60" placeholder="Type the secret code" autocomplete="off" aria-label="Secret code" />
+      <button class="btn blue" data-go="unlock">Unlock</button></div>${secretMsg ? `<p style="color:#fca5a5">${esc(secretMsg)}</p>` : ''}`}
     <h3>Reset</h3>
     <button class="btn red small" data-go="reset">Reset my progress</button>
     <div class="row" style="margin-top:18px"><button class="btn ghost" data-go="menu">⬅ Back</button></div>
   </div>`);
 }
-handlers.settings = () => showSettings();
+handlers.settings = () => {
+  secretMsg = '';
+  showSettings();
+};
+let secretMsg = '';
+handlers.unlock = async () => {
+  const input = document.getElementById('secret') as HTMLInputElement | null;
+  const code = input?.value ?? '';
+  if (await checkSecretCode(code)) {
+    const p = loadProfile();
+    p.secret = normalizeSecretCode(code);
+    saveProfile(p);
+    secretMsg = '';
+    net.refreshHello();
+    sfx('levelup');
+  } else {
+    secretMsg = globalThis.crypto?.subtle ? 'That is not the secret code.' : 'Open the game over https to use the secret code.';
+    sfx('error');
+  }
+  showSettings();
+};
+handlers.lock = () => {
+  const p = loadProfile();
+  p.secret = '';
+  saveProfile(p);
+  net.refreshHello();
+  showSettings();
+};
 handlers.snd = (el) => {
   const p = loadProfile();
   p.sound = el.dataset.v === '1';

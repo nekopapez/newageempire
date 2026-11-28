@@ -19,6 +19,7 @@ export class Session {
   token = randomBytes(12).toString('hex');
   name = 'Player';
   hat = 0;
+  secret = false; // proved it knows the secret code
   ws: WebSocket | null = null;
   room: Room | null = null;
   slot = -1;
@@ -116,6 +117,7 @@ export class Room {
         isBot: s.kind === 'bot',
         botLevel: s.botLevel,
         hat: s.hat,
+        secret: s.kind === 'human' && !!this.members[i]?.secret,
       })),
     };
     this.members.forEach((m, i) => m?.send({ type: 'start', setup: this.setup as GameSetup, you: i, code: this.code }));

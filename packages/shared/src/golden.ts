@@ -3,8 +3,8 @@
 import type { GameMode } from './types.ts';
 
 export const GOLDEN: Array<{ seed: number; mode: GameMode; turns: number; level: number; hash: number }> = [
-  { seed: 1, mode: '1v1', turns: 2400, level: 3, hash: 0x9065e498 },
-  { seed: 99, mode: '1v1', turns: 1200, level: 1, hash: 0xf99b9904 },
-  { seed: 7, mode: '2v2', turns: 1500, level: 2, hash: 0x1746808c },
-  { seed: 42, mode: 'ffa4', turns: 1000, level: 3, hash: 0xbb06c81d },
+  { seed: 1, mode: '1v1', turns: 2400, level: 3, hash: 0x31a72b57 },
+  { seed: 99, mode: '1v1', turns: 1200, level: 1, hash: 0xab2b45ee },
+  { seed: 7, mode: '2v2', turns: 1500, level: 2, hash: 0x423e3da3 },
+  { seed: 42, mode: 'ffa4', turns: 1000, level: 3, hash: 0x6bc1c23b },
 ];

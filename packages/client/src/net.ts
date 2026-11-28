@@ -80,7 +80,7 @@ export class Net {
     ws.onopen = () => {
       this.retry = 0;
       const p = loadProfile();
-      ws.send(JSON.stringify({ type: 'hello', name: p.name, hat: p.hat, token: getToken(), version: SIM_VERSION } satisfies ClientMsg));
+      ws.send(JSON.stringify({ type: 'hello', name: p.name, hat: p.hat, token: getToken(), version: SIM_VERSION, secret: p.secret || undefined } satisfies ClientMsg));
     };
     ws.onmessage = (ev) => {
       let msg: ServerMsg;
@@ -138,7 +138,7 @@ export class Net {
   refreshHello(): void {
     if (this.ws && this.connected) {
       const p = loadProfile();
-      this.ws.send(JSON.stringify({ type: 'hello', name: p.name, hat: p.hat, token: getToken(), version: SIM_VERSION }));
+      this.ws.send(JSON.stringify({ type: 'hello', name: p.name, hat: p.hat, token: getToken(), version: SIM_VERSION, secret: p.secret || undefined }));
     }
   }
 }

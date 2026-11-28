@@ -283,9 +283,9 @@ export class Hud {
         <p>👷 <b>Engineers</b> cut 🪵 wood and pump 🛢️ oil. Click an engineer, then click a tree or an oil well.</p>
         <p>🏘️ Build <b>housing</b> to grow your army. Upgrade your headquarters to unlock jeeps, tanks, trucks and mortars.</p>
         <h3>Who beats who</h3>
-        <p>🪖 Rifleman beats 🚙 Jeep<br>🚙 Jeep beats 🎯 Sniper<br>🎯 Sniper beats 🪖 Rifleman<br>🛡️ Tanks are tough all-rounders<br>🚚 Demolition trucks, 💥 mortars, 🎇 artillery and 🚀 rocket launchers smash buildings</p>
+        <p>🪖 Rifleman beats 🚙 Jeep<br>🚙 Jeep beats 🎯 Sniper<br>🎯 Sniper beats 🪖 Rifleman<br>🛡️ Tanks are tough all-rounders<br>🚚 Demolition trucks, 💥 mortars, 🎇 artillery and 🚀 rocket launchers smash buildings<br>🏯 Fortress Walls are tall and super strong: hide behind them!</p>
         <h3>Aircraft</h3>
-        <p>🚁 Helicopters and ✈️ fighter jets fly over water and walls. Only snipers, towers, ships, other aircraft and especially 📡 anti-air trucks can hit them.</p>
+        <p>🚁 Helicopters, ✈️ fighter jets, 🛩️ bombers and 🦇 stealth fighters fly over water and walls. Only snipers, towers, ships, other aircraft and especially 📡 anti-air trucks can hit them.</p>
         <h3>Upgrades</h3>
         <p>Click your 🏢 headquarters, 🔧 armory, 🏭 war factory, ⚓ naval yard or 🛫 airfield to research stronger soldiers, engineers, ships and aircraft.</p>
         <h3>Alliances</h3>
@@ -510,6 +510,7 @@ export class Hud {
       if (workers.length > 0) {
         for (const k of BUILD_MENU) {
           const b = BUILDINGS[k];
+          if (b.secret && !p.secret) continue;
           const locked = p.level < b.level;
           acts += this.act(`b-${k}`, locked ? '🔒' : b.icon, b.name, locked ? `HQ Lv${b.level}` : costHtml(b.cost), !locked && afford(b.cost), () => {
             g.placing = { kind: k, tx: -100, ty: -100, ok: false };
@@ -520,7 +521,7 @@ export class Hud {
               g.placing.tx = Math.floor(c.x - size / 2 + 0.5);
               g.placing.ty = Math.floor(c.z - size / 2 + 0.5);
             }
-            this.flash(this.input.touchUI ? `Tap where the ${b.name} should go` : `Click where the ${b.name} should go${k === 'wall' ? ' (keep clicking for more)' : ''}`);
+            this.flash(this.input.touchUI ? `Tap where the ${b.name} should go` : `Click where the ${b.name} should go${k === 'wall' || k === 'bigwall' ? ' (keep clicking for more)' : ''}`);
             this.refresh();
           }, g.placing?.kind === k, b.desc);
         }
@@ -543,6 +544,7 @@ export class Hud {
       } else {
         for (const k of bd.trains) {
           const u = UNITS[k];
+          if (u.secret && !p.secret) continue;
           const locked = p.level < u.level;
           acts += this.act(`t-${k}`, locked ? '🔒' : u.icon, u.name, locked ? `HQ Lv${u.level}` : costHtml(u.cost), !locked && afford(u.cost) && first.queue.length < 5, () => {
             g.command({ t: 'train', b: first.id, kind: k });

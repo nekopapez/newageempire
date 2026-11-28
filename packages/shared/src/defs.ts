@@ -47,6 +47,8 @@ export interface UnitDef {
   gatherTicks: number; // ticks per resource unit
   cargo: number; // transport capacity
   radius: number; // fixed-point body radius
+  splashFull: boolean; // splash hits nearby enemies for full damage instead of half
+  secret: boolean; // only players who unlocked the secret code can make it
 }
 
 export interface BuildingDef {
@@ -73,6 +75,8 @@ export interface BuildingDef {
   splash: number;
   antiAir: boolean; // can shoot flyers
   tower: boolean; // affected by tower upgrades
+  splashFull: boolean;
+  secret: boolean;
 }
 
 function unit(u: Partial<UnitDef> & Pick<UnitDef, 'kind' | 'name' | 'icon' | 'desc' | 'hp' | 'speed' | 'armor' | 'cost' | 'trainTime'>): UnitDef {
@@ -95,6 +99,8 @@ function unit(u: Partial<UnitDef> & Pick<UnitDef, 'kind' | 'name' | 'icon' | 'de
     gatherTicks: 0,
     cargo: 0,
     radius: 300,
+    splashFull: false,
+    secret: false,
     ...u,
   };
 }
@@ -116,6 +122,8 @@ function building(b: Partial<BuildingDef> & Pick<BuildingDef, 'kind' | 'name' | 
     splash: 0,
     antiAir: true,
     tower: false,
+    splashFull: false,
+    secret: false,
     ...b,
   };
 }
@@ -222,12 +230,30 @@ export const UNITS: Record<string, UnitDef> = {
     armorPts: 2, bonus: { building: 150, infantry: 125 }, cost: { wood: 250, gold: 250 }, trainTime: 700,
     level: 3, pop: 5, radius: 650,
   }),
+  bomber: unit({
+    kind: 'bomber', name: 'Bomber Plane', icon: '🛩️', desc: 'Big plane that drops bombs. Flattens buildings! Cannot hit aircraft.',
+    hp: 380, speed: 100, armor: 'air', air: true, atk: 45, range: 1536, cooldown: 60, splash: 1400, sight: 9, noAir: true,
+    armorPts: 2, bonus: { building: 200 }, cost: { wood: 200, gold: 220 }, trainTime: 640,
+    level: 3, pop: 4, radius: 650,
+  }),
+  stealthjet: unit({
+    kind: 'stealthjet', name: 'Stealth Fighter', icon: '🦇', desc: 'The fastest plane of all. Hunts helicopters and other planes.',
+    hp: 200, speed: 175, armor: 'air', air: true, atk: 18, range: 3 * 1024, cooldown: 22, sight: 11,
+    bonus: { air: 200 }, cost: { wood: 120, gold: 160 }, trainTime: 450, level: 3, pop: 3, radius: 500,
+  }),
+
+  // ---- secret: only for players who know the secret code
+  lasertank: unit({
+    kind: 'lasertank', name: 'Super Laser Tank', icon: '⚡', desc: 'SECRET! Zaps everything near its target for 100 damage every 5 seconds.',
+    hp: 800, speed: 160, armor: 'cavalry', atk: 100, range: 9 * 1024, cooldown: 100, sight: 11,
+    splash: 1100, splashFull: true, armorPts: 4, cost: { wood: 1, gold: 0 }, trainTime: 60, radius: 420, secret: true,
+  }),
 };
 
 export const BUILDINGS: Record<string, BuildingDef> = {
   castle: building({
     kind: 'castle', name: 'Headquarters', icon: '🏢', desc: 'Your base. Protect it! Trains engineers.',
-    size: 3, hp: 2400, cost: { wood: 0, gold: 0 }, buildTime: 1, trains: ['worker'], popCap: 10,
+    size: 3, hp: 2400, cost: { wood: 0, gold: 0 }, buildTime: 1, trains: ['worker', 'lasertank'], popCap: 10,
     dropoff: true, atk: 7, range: 6 * 1024, cooldown: 25, sight: 9, buildable: false,
   }),
   house: building({
@@ -261,8 +287,8 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     size: 2, hp: 800, cost: { wood: 100, gold: 0 }, buildTime: 360,
   }),
   airfield: building({
-    kind: 'airfield', name: 'Airfield', icon: '🛫', desc: 'Builds helicopters and fighter jets!',
-    size: 3, hp: 1300, cost: { wood: 200, gold: 150 }, buildTime: 650, trains: ['scoutheli', 'helicopter', 'jet'], level: 2,
+    kind: 'airfield', name: 'Airfield', icon: '🛫', desc: 'Builds helicopters, fighter jets, bombers and stealth fighters!',
+    size: 3, hp: 1300, cost: { wood: 200, gold: 150 }, buildTime: 650, trains: ['scoutheli', 'helicopter', 'jet', 'bomber', 'stealthjet'], level: 2,
   }),
   tower: building({
     kind: 'tower', name: 'Guard Tower', icon: '🗼', desc: 'Shoots at enemies, even aircraft.',
@@ -288,9 +314,18 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     kind: 'wall', name: 'Concrete Wall', icon: '🧱', desc: 'Blocks enemies.',
     size: 1, hp: 450, cost: { wood: 6, gold: 0 }, buildTime: 50, sight: 2,
   }),
+  bigwall: building({
+    kind: 'bigwall', name: 'Fortress Wall', icon: '🏯', desc: 'Super tall, super strong wall. Hide behind it!',
+    size: 1, hp: 3500, cost: { wood: 20, gold: 10 }, buildTime: 140, sight: 3,
+  }),
   gate: building({
     kind: 'gate', name: 'Gate', icon: '🚧', desc: 'A wall your team can drive through.',
     size: 1, hp: 550, cost: { wood: 25, gold: 0 }, buildTime: 90, sight: 2, gate: true,
+  }),
+  lasertower: building({
+    kind: 'lasertower', name: 'Super Laser Tower', icon: '🔴', desc: 'SECRET! Zaps enemies (even aircraft) for 100 damage every 5 seconds.',
+    size: 1, hp: 2000, cost: { wood: 1, gold: 0 }, buildTime: 60, atk: 100, range: 10 * 1024,
+    cooldown: 100, sight: 11, tower: true, splash: 1100, splashFull: true, secret: true,
   }),
 };
 
@@ -316,7 +351,7 @@ export const UPGRADE_ITEM = '@upgrade';
 
 export const BUILD_MENU = [
   'house', 'storehouse', 'barracks', 'armory', 'dock', 'motorpool', 'factory', 'airfield',
-  'tower', 'aatower', 'mgnest', 'missiletower', 'wall', 'gate',
+  'tower', 'aatower', 'mgnest', 'missiletower', 'wall', 'bigwall', 'gate', 'lasertower',
 ];
 
 // ---------------------------------------------------------------- research

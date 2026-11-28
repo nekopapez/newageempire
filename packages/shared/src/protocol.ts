@@ -29,7 +29,7 @@ export interface RoomInfo {
 }
 
 export type ClientMsg =
-  | { type: 'hello'; name: string; hat: number; token?: string; version?: string }
+  | { type: 'hello'; name: string; hat: number; token?: string; version?: string; secret?: string }
   | { type: 'create'; mode: GameMode; isPublic: boolean }
   | { type: 'join'; code: string }
   | { type: 'quick' }

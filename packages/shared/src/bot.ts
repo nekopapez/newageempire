@@ -224,7 +224,7 @@ export function botThink(s: GameState, p: Player): void {
     for (const b of blds[kind] ?? []) {
       if (!b.done || b.queue.length >= 2 || armyRoom <= b.queue.length || !trainTurn) continue;
       // at most two siege engines of each kind: they cannot fight soldiers
-      const options = BUILDINGS[kind].trains.filter((u) => UNITS[u].level <= p.level && (UNITS[u].armor !== 'siege' || army.filter((a) => a.kind === u).length < 2));
+      const options = BUILDINGS[kind].trains.filter((u) => !UNITS[u].secret && UNITS[u].level <= p.level && (UNITS[u].armor !== 'siege' || army.filter((a) => a.kind === u).length < 2));
       if (options.length === 0) continue;
       const pick = options[randInt(s.rng, options.length)];
       // never starve the army while saving for an upgrade

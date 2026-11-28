@@ -63,7 +63,7 @@ function noise(dur: number, vol: number, freq: number, delay = 0): void {
 }
 
 export type Sfx =
-  | 'click' | 'select' | 'command' | 'sword' | 'arrow' | 'boom' | 'build' | 'built'
+  | 'click' | 'select' | 'command' | 'sword' | 'arrow' | 'laser' | 'boom' | 'build' | 'built'
   | 'train' | 'death' | 'levelup' | 'victory' | 'defeat' | 'error' | 'chat' | 'collapse';
 
 const MIN_GAP: Partial<Record<Sfx, number>> = { sword: 70, arrow: 60, boom: 120, death: 90, build: 300 };
@@ -81,6 +81,7 @@ export function sfx(name: Sfx, volume = 1): void {
     case 'command': tone(440, 0.08, 'triangle', 0.3 * v, 200); break;
     case 'sword': noise(0.05, 0.55 * v, 2400); noise(0.05, 0.4 * v, 2400); break; // short gun burst
     case 'arrow': noise(0.09, 0.45 * v, 1800); tone(160, 0.06, 'square', 0.08 * v, -80); break; // rifle crack
+    case 'laser': tone(1800, 0.35, 'sawtooth', 0.18 * v, -1500); tone(900, 0.3, 'square', 0.1 * v, -700); break;
     case 'boom': noise(0.35, 0.8 * v, 180); tone(90, 0.3, 'sine', 0.4 * v, -50); break;
     case 'build': tone(220, 0.07, 'square', 0.12 * v); noise(0.05, 0.3 * v, 900); break;
     case 'built': [523, 659, 784].forEach((f, i) => tone(f, 0.14, 'triangle', 0.25 * v, 0, i * 0.08)); break;

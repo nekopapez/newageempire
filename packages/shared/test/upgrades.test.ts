@@ -97,7 +97,8 @@ describe('research', () => {
       s.players[0].tech[TECH_INDEX.tools] = tools;
       const ws = s.entities.filter((e) => e.owner === 0 && e.kind === 'worker');
       const tree = s.entities.filter((e) => e.kind === 'tree').sort((a, b) => Math.hypot(a.x - ws[0].x, a.y - ws[0].y) - Math.hypot(b.x - ws[0].x, b.y - ws[0].y))[0];
-      cmd(s, 0, { t: 'gather', ids: ws.map((w) => w.id), target: tree.id });
+      tree.amount = 100_000; // one tree that never runs out: measure gathering speed only
+    cmd(s, 0, { t: 'gather', ids: ws.map((w) => w.id), target: tree.id });
       run(s, 20 * 90);
       return s.players[0].stats.gathered;
     };
@@ -128,7 +129,7 @@ describe('flyers', () => {
     const target = (w - 9) * FP;
     cmd(s, 0, { t: 'move', ids: [d.id], x: target, y: target });
     let overWater = false;
-    for (let i = 0; i < 20 * 40; i++) {
+    for (let i = 0; i < 20 * 70; i++) {
       step(s);
       if (s.map.tiles[(d.y >> 10) * w + (d.x >> 10)] === Tile.WATER) overWater = true;
     }
@@ -191,5 +192,46 @@ describe('flyers', () => {
     run(s, 720);
     expect(s.entities.some((e) => e.owner === 0 && e.kind === 'jet')).toBe(true);
     expect(s.entities.some((e) => e.owner === 0 && e.kind === 'artillery')).toBe(true);
+  });
+});
+
+describe('secret super laser', () => {
+  const secretGame = (secret: boolean): GameState => {
+    const s = createGame({ seed: 77, mode: '1v1', players: [
+      { name: 'A', team: 0, isBot: false, botLevel: 0, hat: 0, secret },
+      { name: 'B', team: 1, isBot: true, botLevel: 0, hat: 0, secret: true },
+    ] });
+    s.players[0].wood = 50;
+    return s;
+  };
+
+  it('only a player with the secret code can make laser tanks and towers', () => {
+    for (const secret of [false, true]) {
+      const s = secretGame(secret);
+      const hq = s.byId.get(s.players[0].castleId) as Entity;
+      cmd(s, 0, { t: 'train', b: hq.id, kind: 'lasertank' });
+      expect(hq.queue.includes('lasertank')).toBe(secret);
+      const w = s.entities.find((e) => e.owner === 0 && e.kind === 'worker') as Entity;
+      cmd(s, 0, { t: 'build', ids: [w.id], kind: 'lasertower', tx: 4, ty: 14 });
+      expect(s.entities.some((e) => e.kind === 'lasertower')).toBe(secret);
+    }
+  });
+
+  it('bots never get the secret, even if the setup says so', () => {
+    expect(secretGame(true).players[1].secret).toBe(false);
+  });
+
+  it('costs 1 wood and zaps everyone near the target for 100 every 5 seconds', () => {
+    const s = secretGame(true);
+    expect(UNITS.lasertank.cost).toEqual({ wood: 1, gold: 0 });
+    expect(BUILDINGS.lasertower.cost).toEqual({ wood: 1, gold: 0 });
+    const laser = spawn(s, 'lasertank', 0, 30, 30);
+    const a = spawn(s, 'rifleman', 1, 36, 30);
+    const b = spawn(s, 'rifleman', 1, 36, 31);
+    for (const e of [a, b]) { e.maxHp = 1000; e.hp = 1000; e.scanAt = 1 << 30; }
+    cmd(s, 0, { t: 'attack', ids: [laser.id], target: a.id });
+    run(s, 20 * 5 + 2); // two shots: one right away, one 5 seconds later
+    expect(a.hp).toBe(800);
+    expect(b.hp).toBe(800);
   });
 });

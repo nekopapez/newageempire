@@ -19,7 +19,7 @@ export interface GeneratedMap {
 }
 
 export function mapSizeFor(corners: number): number {
-  return corners === 2 ? 64 : 80;
+  return corners === 2 ? 96 : 120;
 }
 
 /** Rotate a footprint origin by k symmetry steps. */
@@ -55,7 +55,7 @@ export function generateMap(seed: number, corners: number): GeneratedMap {
   for (let i = 0; i < extra; i++) {
     const ox = randRange(rng, -idiv(S * 2, 5), idiv(S * 2, 5));
     const oy = randRange(rng, -idiv(S * 2, 5), idiv(S * 2, 5));
-    const r = randRange(rng, 4, 8);
+    const r = randRange(rng, 4, idiv(S, 8));
     let cx = ox;
     let cy = oy;
     for (let k = 0; k < symSteps; k++) {
@@ -186,10 +186,13 @@ export function generateMap(seed: number, corners: number): GeneratedMap {
 
   // --- Contested middle resources and scattered woods.
   const half = idiv(S, 2);
-  for (let i = 0; i < 6; i++) {
+  // bigger maps get more contested forests and oil wells
+  const forests = idiv(S * 6, 64);
+  for (let i = 0; i < forests; i++) {
     growForest(randRange(rng, 4, half - 2), randRange(rng, 4, half - 2), randRange(rng, 6, 14));
   }
-  for (let i = 0; i < 2; i++) {
+  const wells = idiv(S * 2, 64);
+  for (let i = 0; i < wells; i++) {
     for (let tries = 0; tries < 20; tries++) {
       if (placeSym('goldmine', randRange(rng, 14, half), randRange(rng, 14, half), 2, 2)) break;
     }

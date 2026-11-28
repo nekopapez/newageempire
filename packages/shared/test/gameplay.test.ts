@@ -158,7 +158,7 @@ describe('combat', () => {
     for (let i = 0; i < 8; i++) ids.push(spawn(s, i % 2 ? 'rifleman' : 'sniper', 0, 11 + (i % 3), 12 + (i >> 2)).id);
     const c = s.byId.get(s.players[1].castleId) as Entity;
     cmd(s, 0, { t: 'attack', ids, target: c.id });
-    run(s, 20 * 90);
+    run(s, 20 * 150); // maps are 96+ tiles wide: a long walk
     expect(c.hp).toBeLessThan(c.maxHp / 2);
   });
 
