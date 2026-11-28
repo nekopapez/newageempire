@@ -158,13 +158,13 @@ describe('combat', () => {
     for (let i = 0; i < 8; i++) ids.push(spawn(s, i % 2 ? 'rifleman' : 'sniper', 0, 11 + (i % 3), 12 + (i >> 2)).id);
     const c = s.byId.get(s.players[1].castleId) as Entity;
     cmd(s, 0, { t: 'attack', ids, target: c.id });
-    run(s, 20 * 150); // maps are 96+ tiles wide: a long walk
+    run(s, 20 * 200); // maps are 128+ tiles wide: a long walk
     expect(c.hp).toBeLessThan(c.maxHp / 2);
   });
 
   it('melee units cannot attack boats', () => {
     const s = createGame(humans());
-    const sw = spawn(s, 'rifleman', 0, 10, 20);
+    const sw = spawn(s, 'worker', 0, 10, 20); // riflemen now shoot from a distance: the engineer is the melee unit
     const boat = spawn(s, 'destroyer', 1, 30, 30);
     cmd(s, 0, { t: 'attack', ids: [sw.id], target: boat.id });
     expect(sw.order).toBe(Order.IDLE);

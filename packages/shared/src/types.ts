@@ -99,7 +99,8 @@ export interface Player {
   offers: number; // bitmask of player slots we offered an alliance to
   stats: PlayerStats;
   secret: boolean; // this player got the secret Super Laser for this game
-  lasersMade: number; // Super Lasers ordered so far (at most MAX_LASERS per game)
+  laserTanks: number; // Super Laser Tanks ordered so far this game
+  laserTowers: number; // Super Laser Towers placed so far this game
 }
 
 export interface GameMap {
@@ -177,4 +178,4 @@ export interface GameSetup {
   laserSlot?: number; // the one player slot that gets the secret Super Laser (-1 or missing: nobody)
 }
 
-export type GameMode = '1v1' | '2v2' | 'ffa3' | 'ffa4';
+export type GameMode = '1v1' | '2v2' | '3v3' | 'ffa3' | 'ffa4' | 'ffa6';

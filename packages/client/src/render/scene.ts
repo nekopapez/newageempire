@@ -253,9 +253,16 @@ export class Renderer {
     mesh.receiveShadow = true;
     mesh.frustumCulled = false;
     let k = 0;
-    const grassA = new THREE.Color(0x65c34a);
-    const grassB = new THREE.Color(0x5bb341);
-    const sand = new THREE.Color(0xf2d98d);
+    // natural-looking ground: smooth patches of lush grass, dry grass and dirt
+    // instead of a checkerboard (looks only, nothing to do with the simulation)
+    const lush = new THREE.Color(0x4f9a35);
+    const dry = new THREE.Color(0x93a84a);
+    const dirt = new THREE.Color(0x8a6d45);
+    const sand = new THREE.Color(0xe9d18f);
+    const field = (x: number, y: number) =>
+      Math.sin(x * 0.11 + 1.3) * Math.cos(y * 0.09 - 0.7) * 0.5
+      + Math.sin((x + y) * 0.05 + 2.1) * 0.35
+      + Math.sin(x * 0.31 - y * 0.27) * 0.15;
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
         const t = tiles[y * w + x];
@@ -264,8 +271,14 @@ export class Renderer {
         tmpM.makeTranslation(x + 0.5, top - 0.5, y + 0.5);
         mesh.setMatrixAt(k, tmpM);
         const n = ((x * 73856093) ^ (y * 19349663)) >>> 0;
-        const c = t === Tile.SAND ? sand.clone() : ((x + y) % 2 === 0 ? grassA : grassB).clone();
-        c.offsetHSL(0, 0, ((n % 7) - 3) * 0.006);
+        let c: THREE.Color;
+        if (t === Tile.SAND) c = sand.clone();
+        else {
+          const f = field(x, y);
+          c = lush.clone().lerp(dry, Math.min(1, Math.max(0, f * 0.9 + 0.45)));
+          if (f > 0.62) c.lerp(dirt, Math.min(1, (f - 0.62) * 3));
+        }
+        c.offsetHSL(0, 0, ((n % 7) - 3) * 0.008);
         mesh.setColorAt(k, c);
         k++;
       }

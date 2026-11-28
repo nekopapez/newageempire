@@ -129,7 +129,7 @@ describe('flyers', () => {
     const target = (w - 9) * FP;
     cmd(s, 0, { t: 'move', ids: [d.id], x: target, y: target });
     let overWater = false;
-    for (let i = 0; i < 20 * 70; i++) {
+    for (let i = 0; i < 20 * 95; i++) {
       step(s);
       if (s.map.tiles[(d.y >> 10) * w + (d.x >> 10)] === Tile.WATER) overWater = true;
     }
@@ -140,7 +140,7 @@ describe('flyers', () => {
   it('swordsmen cannot hit flyers, archers and arrow towers can, cannon towers cannot', () => {
     const s = game();
     const g = spawn(s, 'scoutheli', 1, 30, 30);
-    const sw = spawn(s, 'rifleman', 0, 29, 30);
+    const sw = spawn(s, 'worker', 0, 29, 30); // melee: riflemen shoot from a distance now
     const ar = spawn(s, 'sniper', 0, 27, 30);
     cmd(s, 0, { t: 'attack', ids: [sw.id], target: g.id });
     expect(sw.order).toBe(0);
@@ -219,29 +219,31 @@ describe('secret super laser', () => {
     }
   });
 
-  it('allows only 3 lasers per game, tanks and towers together; a cancelled one does not count', () => {
+  it('allows 10 laser tanks and 10 laser towers per game; a cancelled tank does not count', () => {
     const s = laserGame(0);
+    const p = s.players[0];
     const hq = hqOf(s, 0);
     const w = s.entities.find((e) => e.owner === 0 && e.kind === 'worker') as Entity;
-    cmd(s, 0, { t: 'build', ids: [w.id], kind: 'lasertower', tx: 4, ty: 14 });
+    p.laserTanks = 8;
+    cmd(s, 0, { t: 'train', b: hq.id, kind: 'lasertank' });
+    cmd(s, 0, { t: 'cancel', b: hq.id }); // gives the 9th back
     cmd(s, 0, { t: 'train', b: hq.id, kind: 'lasertank' });
     cmd(s, 0, { t: 'train', b: hq.id, kind: 'lasertank' });
-    cmd(s, 0, { t: 'cancel', b: hq.id });
-    cmd(s, 0, { t: 'train', b: hq.id, kind: 'lasertank' });
-    cmd(s, 0, { t: 'train', b: hq.id, kind: 'lasertank' }); // a 4th: refused
-    cmd(s, 0, { t: 'build', ids: [w.id], kind: 'lasertower', tx: 4, ty: 17 }); // refused too
+    cmd(s, 0, { t: 'train', b: hq.id, kind: 'lasertank' }); // an 11th: refused
     expect(hq.queue.filter((k) => k === 'lasertank').length).toBe(2);
+    expect(p.laserTanks).toBe(10);
+    p.laserTowers = 9; // tanks and towers are counted separately
+    cmd(s, 0, { t: 'build', ids: [w.id], kind: 'lasertower', tx: 4, ty: 14 });
+    cmd(s, 0, { t: 'build', ids: [w.id], kind: 'lasertower', tx: 4, ty: 17 }); // an 11th: refused
     expect(s.entities.filter((e) => e.kind === 'lasertower').length).toBe(1);
-    expect(s.players[0].lasersMade).toBe(3);
+    expect(p.laserTowers).toBe(10);
   });
 
-  it('is the most expensive thing to buy', () => {
-    const total = (c: { wood: number; gold: number }) => c.wood + c.gold;
-    const laser = Math.min(total(UNITS.lasertank.cost), total(BUILDINGS.lasertower.cost));
-    for (const d of [...Object.values(UNITS), ...Object.values(BUILDINGS)]) {
-      if (!d.secret) expect(total(d.cost)).toBeLessThan(laser);
+  it('costs 100 wood and 100 oil and has 300 health', () => {
+    for (const d of [UNITS.lasertank, BUILDINGS.lasertower]) {
+      expect(d.cost).toEqual({ wood: 100, gold: 100 });
+      expect(d.hp).toBe(300);
     }
-    for (const t of TECHS) for (let lv = 1; lv <= t.levels; lv++) expect(total(techCost(t, lv))).toBeLessThan(laser);
   });
 
   it('never runs out: zaps one enemy for 50 every 2 seconds, and people have 50 health', () => {

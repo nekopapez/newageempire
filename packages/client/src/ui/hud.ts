@@ -1,7 +1,7 @@
 // In-game HUD (plain DOM): resources, selection panel, actions, minimap, chat, menus.
 
 import {
-  BUILD_MENU, BUILDINGS, CASTLE_UPGRADES, MAX_LASERS, EMOTES, FP, MAX_POP, QUICK_CHAT, RESOURCES, TECHS, TECH_INDEX, TECH_PREFIX,
+  BUILD_MENU, BUILDINGS, CASTLE_UPGRADES, EMOTES, secretLeft, FP, MAX_POP, QUICK_CHAT, RESOURCES, TECHS, TECH_INDEX, TECH_PREFIX,
   Tile, UNITS, UPGRADE_ITEM, areFriends, researchesAt, techCost,
   type Cost,
 } from '@mini/shared';
@@ -283,7 +283,7 @@ export class Hud {
         <p>👷 <b>Engineers</b> cut 🪵 wood and pump 🛢️ oil. Click an engineer, then click a tree or an oil well.</p>
         <p>🏘️ Build <b>housing</b> to grow your army. Upgrade your headquarters to unlock jeeps, tanks, trucks and mortars.</p>
         <h3>Who beats who</h3>
-        <p>🪖 Rifleman beats 🚙 Jeep<br>🚙 Jeep beats 🎯 Sniper<br>🎯 Sniper beats 🪖 Rifleman<br>🛡️ Tanks are tough all-rounders<br>🚚 Demolition trucks, 💥 mortars, 🎇 artillery and 🚀 rocket launchers smash buildings<br>🏯 Fortress Walls are tall and super strong: hide behind them!</p>
+        <p>🪖 Rifleman beats 🚙 Jeep<br>🚙 Jeep beats 🎯 Sniper<br>🎯 Sniper beats 🪖 Rifleman<br>🛡️ Tanks smash vehicles and buildings, but cannot hit aircraft<br>🚚 Demolition trucks, 💥 mortars, 🎇 artillery and 🚀 rocket launchers smash buildings<br>🏯 Fortress Walls are tall and super strong: hide behind them!</p>
         <h3>Aircraft</h3>
         <p>🚁 Helicopters, ✈️ fighter jets, 🛩️ bombers and 🦇 stealth fighters fly over water and walls. Only snipers, towers, ships, other aircraft and especially 📡 anti-air trucks can hit them.</p>
         <h3>Upgrades</h3>
@@ -406,7 +406,7 @@ export class Hud {
       for (const k of Object.keys(UNITS)) aff.push(check(UNITS[k].cost));
       const up = CASTLE_UPGRADES[p.level];
       if (up) aff.push(check(up.cost));
-      parts.push(aff.join(''), String(p.lasersMade));
+      parts.push(aff.join(''), `${p.laserTanks},${p.laserTowers}`);
     }
     return parts.join('|');
   }
@@ -511,9 +511,9 @@ export class Hud {
         for (const k of BUILD_MENU) {
           const b = BUILDINGS[k];
           if (b.secret && !p.secret) continue;
-          const lasersLeft = b.secret ? MAX_LASERS - p.lasersMade : 1;
+          const lasersLeft = secretLeft(p, k);
           const locked = p.level < b.level || lasersLeft <= 0;
-          const bsub = lasersLeft <= 0 ? 'all 3 used' : p.level < b.level ? `HQ Lv${b.level}` : b.secret ? `${costHtml(b.cost)} · ${lasersLeft} left` : costHtml(b.cost);
+          const bsub = lasersLeft <= 0 ? 'all used' : p.level < b.level ? `HQ Lv${b.level}` : b.secret ? `${costHtml(b.cost)} · ${lasersLeft} left` : costHtml(b.cost);
           acts += this.act(`b-${k}`, locked ? '🔒' : b.icon, b.name, bsub, !locked && afford(b.cost), () => {
             g.placing = { kind: k, tx: -100, ty: -100, ok: false };
             g.rallyMode = false;
@@ -547,9 +547,9 @@ export class Hud {
         for (const k of bd.trains) {
           const u = UNITS[k];
           if (u.secret && !p.secret) continue;
-          const lasersLeft = u.secret ? MAX_LASERS - p.lasersMade : 1;
+          const lasersLeft = secretLeft(p, k);
           const locked = p.level < u.level || lasersLeft <= 0;
-          const usub = lasersLeft <= 0 ? 'all 3 used' : p.level < u.level ? `HQ Lv${u.level}` : u.secret ? `${costHtml(u.cost)} · ${lasersLeft} left` : costHtml(u.cost);
+          const usub = lasersLeft <= 0 ? 'all used' : p.level < u.level ? `HQ Lv${u.level}` : u.secret ? `${costHtml(u.cost)} · ${lasersLeft} left` : costHtml(u.cost);
           acts += this.act(`t-${k}`, locked ? '🔒' : u.icon, u.name, usub, !locked && afford(u.cost) && first.queue.length < 5, () => {
             g.command({ t: 'train', b: first.id, kind: k });
             sfx('train');

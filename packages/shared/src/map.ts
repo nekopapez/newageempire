@@ -1,5 +1,6 @@
 // Seeded, rotationally symmetric map generation so every start is fair.
-// 2 corners -> 180 degree symmetry, 4 corners -> 90 degree symmetry.
+// 2 bases -> 180 degree symmetry, 4 bases -> 90 degree symmetry,
+// 6 bases -> the 4 corners plus the middle of the top and bottom edges (180 degree symmetry).
 
 import { makeRng, randInt, randRange, type RngState } from './rng.ts';
 import { Tile, type GameMap } from './types.ts';
@@ -19,7 +20,7 @@ export interface GeneratedMap {
 }
 
 export function mapSizeFor(corners: number): number {
-  return corners === 2 ? 96 : 120;
+  return corners === 2 ? 128 : corners === 4 ? 144 : 168;
 }
 
 /** Rotate a footprint origin by k symmetry steps. */
@@ -39,11 +40,24 @@ function rot(S: number, corners: number, k: number, x: number, y: number, n: num
   return [ox, oy];
 }
 
+/**
+ * Place a footprint designed for base 0 (the top-left corner) at base k.
+ * With 6 bases: k 0-3 are the corners (0 and 1 opposite, 2 and 3 opposite),
+ * k 4 is the middle of the top edge and k 5 the middle of the bottom edge.
+ */
+function place(S: number, bases: number, k: number, x: number, y: number, n: number): [number, number] {
+  if (bases !== 6) return rot(S, bases, k, x, y, n);
+  if (k < 4) return rot(S, 4, [0, 2, 1, 3][k], x, y, n);
+  const off = idiv(S, 2) - 12;
+  if (k === 4) return [x + off, y];
+  return [S - n - (x + off), S - n - y];
+}
+
 export function generateMap(seed: number, corners: number): GeneratedMap {
   const S = mapSizeFor(corners);
   const rng: RngState = makeRng(seed ^ 0x5eed1234);
   const tiles = new Uint8Array(S * S);
-  const symSteps = corners === 2 ? 2 : 4;
+  const symSteps = corners === 4 ? 4 : 2; // lake symmetry
 
   // --- Lake: a union of circles around the middle, replicated by symmetry.
   // Circles use doubled coordinates so the center (S-1)/2 stays an integer.
@@ -60,7 +74,7 @@ export function generateMap(seed: number, corners: number): GeneratedMap {
     let cy = oy;
     for (let k = 0; k < symSteps; k++) {
       circles.push([mid2 + cx, mid2 + cy, r]);
-      if (corners === 2) {
+      if (symSteps === 2) {
         cx = -cx;
         cy = -cy;
       } else {
@@ -87,8 +101,8 @@ export function generateMap(seed: number, corners: number): GeneratedMap {
     }
   }
   // Castle yards are always dry land.
-  for (let k = 0; k < symSteps; k++) {
-    const [yx, yy] = rot(S, corners, k, 2, 2, 13);
+  for (let k = 0; k < corners; k++) {
+    const [yx, yy] = place(S, corners, k, 2, 2, 13);
     for (let y = yy; y < yy + 13; y++) for (let x = yx; x < yx + 13; x++) tiles[y * S + x] = Tile.GRASS;
   }
   // Shore sand.
@@ -129,7 +143,7 @@ export function generateMap(seed: number, corners: number): GeneratedMap {
   /** Place a feature and all its symmetric copies, only if all fit. */
   const placeSym = (kind: string, x: number, y: number, n: number, pad: number): boolean => {
     const spots: Array<[number, number]> = [];
-    for (let k = 0; k < symSteps; k++) spots.push(rot(S, corners, k, x, y, n));
+    for (let k = 0; k < corners; k++) spots.push(place(S, corners, k, x, y, n));
     for (const [sx, sy] of spots) if (!fits(sx, sy, n, pad)) return false;
     // copies must not overlap each other
     for (let a = 0; a < spots.length; a++) {
@@ -151,7 +165,7 @@ export function generateMap(seed: number, corners: number): GeneratedMap {
   placeSym('castle', cx0, cy0, 3, 0);
   // Keep a clear yard around each castle.
   const yard: Array<[number, number]> = [];
-  for (let k = 0; k < symSteps; k++) yard.push(rot(S, corners, k, cx0 - 3, cy0 - 3, 9));
+  for (let k = 0; k < corners; k++) yard.push(place(S, corners, k, cx0 - 3, cy0 - 3, 9));
   for (const [yx, yy] of yard) mark(yx, yy, 9, 2);
   for (const f of features) mark(f.x, f.y, f.size, 1);
 
@@ -205,9 +219,10 @@ export function generateMap(seed: number, corners: number): GeneratedMap {
 export function cornerForSlot(mode: string, slot: number): number {
   if (mode === '1v1') return slot === 0 ? 0 : 1; // 2-fold map: corners 0 and 1 are opposite
   if (mode === '2v2') return [0, 3, 1, 2][slot]; // teammates on the same side
+  if (mode === '3v3') return [0, 4, 2, 1, 5, 3][slot]; // top side vs bottom side
   return slot; // ffa
 }
 
 export function cornersForMode(mode: string): number {
-  return mode === '1v1' ? 2 : 4;
+  return mode === '1v1' ? 2 : mode === 'ffa6' || mode === '3v3' ? 6 : 4;
 }

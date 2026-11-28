@@ -8,8 +8,8 @@ down the enemy headquarters, against bots or friends online.
 It is a modern remake of [MiniEmpire](https://github.com/nekopapez/miniempire) and runs on the same engine.
 
 - **Blocky 3D** look (Three.js), runs on Chromebooks and tablets (touch supported)
-- **Big maps**: 96×96 tiles for 1 vs 1, 120×120 for 2 vs 2 and free-for-all
-- **Online multiplayer** with 4-letter room codes: 1v1, 2v2, or free-for-all with up to 4 players; bots fill empty slots
+- **Big maps**: 128×128 tiles for 1 vs 1, 144×144 for 4 players, 168×168 for 6 players
+- **Up to 6 players** online with 4-letter room codes: 1v1, 2v2, 3v3, or free-for-all with 3, 4 or 6 players; bots fill empty slots
 - **Deterministic lockstep networking**: only commands travel over the network
 - **Kid-safe**: no accounts, no personal info, no free-text chat (quick-chat buttons and emotes only), no ads or purchases
 - **Upgrades** (armory, headquarters, war factory, naval yard, airfield), **vehicles** (demolition truck, anti-air truck, tank, mortar, artillery, rocket launcher), **ships** (landing craft, patrol boat, destroyer, torpedo boat, battleship), **aircraft** (scout helicopter, attack helicopter, fighter jet, bomber plane, stealth fighter) and **defenses** (guard tower, anti-air battery, machine-gun nest, missile battery, fortress wall)
@@ -21,7 +21,7 @@ It is a modern remake of [MiniEmpire](https://github.com/nekopapez/miniempire) a
 | Where | Units |
 |---|---|
 | 🏢 Headquarters | 👷 Engineer |
-| 🎖️ Barracks | 🪖 Rifleman (beats jeeps), 🎯 Sniper (beats riflemen) |
+| 🎖️ Barracks | 🪖 Rifleman (shoots 3 tiles, beats jeeps), 🎯 Sniper (shoots 8 tiles, beats riflemen) |
 | 🅿️ Motor Pool | 🚙 Jeep (beats snipers) |
 | 🏭 War Factory | 🚚 Demolition Truck, 📡 Anti-Air Truck, 🛡️ Tank, 💥 Mortar Team, 🎇 Artillery, 🚀 Rocket Launcher |
 | ⚓ Naval Yard | 🛥️ Landing Craft, 🚤 Patrol Boat, 🚢 Destroyer, 🌊 Torpedo Boat, ⛴️ Battleship |
@@ -32,8 +32,8 @@ It is a modern remake of [MiniEmpire](https://github.com/nekopapez/miniempire) a
 Whoever sets up the game picks one player to get the secret Super Laser: on the Play vs Bots
 screen, or with the ⚡ buttons the host sees in an online room (only the host sees them). That
 player can make the ⚡ Super Laser Tank (from the headquarters) and the 🔴 Super Laser Tower (in the
-build menu), at most 3 lasers per game in total. They are the most expensive things in the game
-(1,000 wood + 1,000 oil) and never run out of shots: they zap one enemy for 50 damage every 2 seconds.
+build menu): up to 10 of each per game. They cost 100 wood + 100 oil, have 300 health, and never
+run out of shots: they zap one enemy for 50 damage every 2 seconds.
 Soldiers and engineers have 50 health, so one zap takes out one person.
 Everyone else never sees them.
 

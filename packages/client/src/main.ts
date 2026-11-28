@@ -350,22 +350,22 @@ let offMode: GameMode = '1v1';
 let offLevel = 2;
 
 function showOffline(): void {
-  const modes: GameMode[] = ['1v1', '2v2', 'ffa3', 'ffa4'];
+  const modes: GameMode[] = ['1v1', '2v2', '3v3', 'ffa3', 'ffa4', 'ffa6'];
   setScreen(`<div class="card">
     <h2>🤖 Play vs Bots</h2>
     <h3>Game type</h3>
     <div class="seg">${modes.map((m) => `<button class="${m === offMode ? 'on' : ''}" data-go="offmode" data-v="${m}">${MODE_NAMES[m]}</button>`).join('')}</div>
-    <p class="muted small-text">${offMode === '2v2' ? 'You and a bot friend vs two bots.' : 'Everyone else is a bot.'}</p>
+    <p class="muted small-text">${offMode === '2v2' ? 'You and a bot friend vs two bots.' : offMode === '3v3' ? 'You and two bot friends vs three bots.' : 'Everyone else is a bot.'}</p>
     <h3>Bot difficulty</h3>
     <div class="seg">${[1, 2, 3].map((l) => `<button class="${l === offLevel ? 'on' : ''}" data-go="offlevel" data-v="${l}">${BOT_LEVELS[l]}</button>`).join('')}</div>
     <h3>⚡ Who gets the secret Super Laser?</h3>
     <div class="seg">${[-1, ...MODE_SLOTS[offMode].map((_, i) => i)].map((i) => `<button class="${i === Math.min(offLaser, MODE_SLOTS[offMode].length - 1) ? 'on' : ''}" data-go="offlaser" data-v="${i}">${i < 0 ? 'Nobody' : i === 0 ? 'Me' : BOT_NAMES[i]}</button>`).join('')}</div>
-    <p class="muted small-text">They can make up to 3 Super Laser Tanks or Towers this game.</p>
+    <p class="muted small-text">They can make up to 10 Super Laser Tanks and 10 Super Laser Towers this game.</p>
     <div class="row" style="margin-top:20px"><button class="btn ghost" data-go="menu">⬅ Back</button><button class="btn big green grow" data-go="offstart">▶ Start!</button></div>
   </div>`);
 }
 
-const BOT_NAMES = ['', 'Sgt Clank', 'Major Bolt', 'Captain Gear'];
+const BOT_NAMES = ['', 'Major Bolt', 'Captain Gear', 'General Sprocket', 'Colonel Rivet', 'Admiral Piston'];
 let offLaser = 0;
 
 function startOffline(mode: GameMode, level: number, laser: number): void {
@@ -420,7 +420,7 @@ function showOnline(): void {
   lobbyRoom = null;
   net.open();
   const status = net.connected ? '<span class="tag good">● Connected</span>' : '<span class="tag">● Connecting…</span>';
-  const modes: GameMode[] = ['1v1', '2v2', 'ffa3', 'ffa4'];
+  const modes: GameMode[] = ['1v1', '2v2', '3v3', 'ffa3', 'ffa4', 'ffa6'];
   setScreen(`<div class="card">
     <div class="row"><h2 class="grow" style="margin:0">🌍 Play Online</h2>${status}</div>
     ${onlineError ? `<p style="color:#fca5a5">${esc(onlineError)}</p>` : ''}
@@ -507,7 +507,7 @@ function showLobby(): void {
         ? `<button class="btn green" data-go="start" ${full && allReady ? '' : 'disabled'}>▶ Start game</button>`
         : `<button class="btn ${me?.ready ? 'ghost' : 'green'}" data-go="ready">${me?.ready ? 'Not ready' : '✔ I\'m ready!'}</button>`}
     </div>
-    ${isHost ? '<p class="hint">⚡ Secret: press ⚡ next to one player to give them the Super Laser (up to 3 per game). Only you can see this.</p>' : ''}
+    ${isHost ? '<p class="hint">⚡ Secret: press ⚡ next to one player to give them the Super Laser (up to 10 tanks and 10 towers per game). Only you can see this.</p>' : ''}
     ${isHost && !full ? '<p class="hint">Fill every slot with a friend or a bot to start.</p>' : ''}
     ${isHost && full && !allReady ? '<p class="hint">Waiting for everyone to press Ready.</p>' : ''}
   </div>`);

@@ -11,8 +11,16 @@ export const MAX_POP = 100;
 export const START_WOOD = 200;
 export const START_GOLD = 150;
 export const START_WORKERS = 4;
-/** The secret Super Laser player can make this many lasers (tanks and towers together) per game. */
-export const MAX_LASERS = 3;
+/** The secret Super Laser player can make this many of each per game. */
+export const MAX_LASER_TANKS = 10;
+export const MAX_LASER_TOWERS = 10;
+
+/** How many more of a secret kind this player may make this game (a huge number for normal kinds). */
+export function secretLeft(p: { secret: boolean; laserTanks: number; laserTowers: number }, kind: string): number {
+  if (kind === 'lasertank') return p.secret ? MAX_LASER_TANKS - p.laserTanks : 0;
+  if (kind === 'lasertower') return p.secret ? MAX_LASER_TOWERS - p.laserTowers : 0;
+  return 1 << 30; // no limit
+}
 
 export type ArmorClass = 'worker' | 'infantry' | 'sniper' | 'cavalry' | 'siege' | 'ship' | 'air' | 'building';
 
@@ -137,18 +145,18 @@ export const UNITS: Record<string, UnitDef> = {
     cost: { wood: 0, gold: 30 }, trainTime: 160, carry: 10, gatherTicks: 8,
   }),
   rifleman: unit({
-    kind: 'rifleman', name: 'Rifleman', icon: '🪖', desc: 'Tough soldier. Beats jeeps.',
-    hp: 50, speed: 77, armor: 'infantry', atk: 10, cooldown: 20,
+    kind: 'rifleman', name: 'Rifleman', icon: '🪖', desc: 'Soldier with a rifle. Shoots from 3 tiles away. Beats jeeps.',
+    hp: 50, speed: 77, armor: 'infantry', atk: 10, range: 3 * 1024, cooldown: 20,
     bonus: { cavalry: 175 }, cost: { wood: 20, gold: 40 }, trainTime: 240,
   }),
   sniper: unit({
-    kind: 'sniper', name: 'Sniper', icon: '🎯', desc: 'Shoots from far away. Beats riflemen.',
-    hp: 50, speed: 82, armor: 'sniper', atk: 7, range: 5 * 1024, cooldown: 26, sight: 8,
+    kind: 'sniper', name: 'Sniper', icon: '🎯', desc: 'Shoots from very far away (8 tiles). Beats riflemen.',
+    hp: 50, speed: 82, armor: 'sniper', atk: 7, range: 8 * 1024, cooldown: 26, sight: 10,
     bonus: { infantry: 175 }, cost: { wood: 35, gold: 25 }, trainTime: 240,
   }),
   jeep: unit({
     kind: 'jeep', name: 'Jeep', icon: '🚙', desc: 'Fast and strong. Beats snipers.',
-    hp: 140, speed: 133, armor: 'cavalry', atk: 13, cooldown: 22, sight: 8,
+    hp: 140, speed: 133, armor: 'cavalry', atk: 13, range: 3 * 1024, cooldown: 22, sight: 8,
     bonus: { sniper: 200 }, cost: { wood: 40, gold: 70 }, trainTime: 320, level: 2, radius: 380,
   }),
   demotruck: unit({
@@ -180,13 +188,13 @@ export const UNITS: Record<string, UnitDef> = {
     bonus: { air: 250, cavalry: 150 }, cost: { wood: 120, gold: 60 }, trainTime: 380, level: 2, pop: 2, radius: 400,
   }),
   tank: unit({
-    kind: 'tank', name: 'Tank', icon: '🛡️', desc: 'Heavy armored tank with a big gun. Very tough.',
-    hp: 260, speed: 72, armor: 'cavalry', atk: 9, range: 4 * 1024, cooldown: 25, armorPts: 3,
-    bonus: { infantry: 125 }, cost: { wood: 140, gold: 80 }, trainTime: 420, level: 2, pop: 3, radius: 450,
+    kind: 'tank', name: 'Tank', icon: '🛡️', desc: 'Heavy armor and a big cannon. Great vs vehicles and buildings. Cannot hit aircraft.',
+    hp: 260, speed: 72, armor: 'cavalry', atk: 30, range: 6 * 1024, cooldown: 50, armorPts: 3, splash: 600, noAir: true,
+    bonus: { cavalry: 150, building: 150 }, cost: { wood: 140, gold: 80 }, trainTime: 420, level: 2, pop: 3, radius: 450,
   }),
   artillery: unit({
     kind: 'artillery', name: 'Artillery', icon: '🎇', desc: 'Huge long-range gun. Hits headquarters from very far.',
-    hp: 120, speed: 36, armor: 'siege', atk: 70, range: 11 * 1024, minRange: 4 * 1024, cooldown: 110, sight: 11,
+    hp: 120, speed: 36, armor: 'siege', atk: 70, range: 14 * 1024, minRange: 4 * 1024, cooldown: 110, sight: 11,
     splash: 1024, noAir: true, bonus: { building: 300 }, cost: { wood: 220, gold: 160 }, trainTime: 600,
     level: 3, pop: 3, radius: 480,
   }),
@@ -246,9 +254,9 @@ export const UNITS: Record<string, UnitDef> = {
 
   // ---- secret: only for players who know the secret code
   lasertank: unit({
-    kind: 'lasertank', name: 'Super Laser Tank', icon: '⚡', desc: 'SECRET! Never runs out: zaps one enemy for 50 damage every 2 seconds. Only 3 lasers per game.',
-    hp: 800, speed: 160, armor: 'cavalry', atk: 50, range: 9 * 1024, cooldown: 40, sight: 11,
-    armorPts: 4, cost: { wood: 1000, gold: 1000 }, trainTime: 200, radius: 420, secret: true,
+    kind: 'lasertank', name: 'Super Laser Tank', icon: '⚡', desc: 'SECRET! Never runs out: zaps one enemy for 50 damage every 2 seconds. Up to 10 per game.',
+    hp: 300, speed: 160, armor: 'cavalry', atk: 50, range: 9 * 1024, cooldown: 40, sight: 11,
+    armorPts: 4, cost: { wood: 100, gold: 100 }, trainTime: 200, radius: 420, secret: true,
   }),
 };
 
@@ -325,8 +333,8 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     size: 1, hp: 550, cost: { wood: 25, gold: 0 }, buildTime: 90, sight: 2, gate: true,
   }),
   lasertower: building({
-    kind: 'lasertower', name: 'Super Laser Tower', icon: '🔴', desc: 'SECRET! Never runs out: zaps one enemy (even aircraft) for 50 damage every 2 seconds. Only 3 lasers per game.',
-    size: 1, hp: 2000, cost: { wood: 1000, gold: 1000 }, buildTime: 200, atk: 50, range: 10 * 1024,
+    kind: 'lasertower', name: 'Super Laser Tower', icon: '🔴', desc: 'SECRET! Never runs out: zaps one enemy (even aircraft) for 50 damage every 2 seconds. Up to 10 per game.',
+    size: 1, hp: 300, cost: { wood: 100, gold: 100 }, buildTime: 200, atk: 50, range: 10 * 1024,
     cooldown: 40, sight: 11, tower: true, secret: true,
   }),
 };
@@ -374,8 +382,8 @@ export interface TechDef {
 }
 
 const isSoldier = (k: string): boolean => !!UNITS[k] && !UNITS[k].naval && !UNITS[k].air && UNITS[k].armor !== 'siege' && k !== 'worker';
-const isMelee = (k: string): boolean => isSoldier(k) && UNITS[k].range <= 1024;
-const isRanged = (k: string): boolean => isSoldier(k) && UNITS[k].range > 1024;
+const isRifle = (k: string): boolean => k === 'rifleman' || k === 'jeep';
+const isLongGun = (k: string): boolean => k === 'sniper' || k === 'tank';
 const isSiege = (k: string): boolean => !!UNITS[k] && UNITS[k].armor === 'siege';
 const isShip = (k: string): boolean => !!UNITS[k] && UNITS[k].naval;
 const isFlyer = (k: string): boolean => !!UNITS[k] && UNITS[k].air;
@@ -392,10 +400,10 @@ export const TECHS: TechDef[] = [
     cost: { wood: 60, gold: 60 }, time: 360, castleLevel: 1,
     effects: [{ stat: 'hp', amount: 30, who: (k) => k === 'worker' }, { stat: 'atk', amount: 3, who: (k) => k === 'worker' }] },
   { id: 'weapons', name: 'Better Rifles', icon: '🔫', desc: 'Riflemen and jeeps hit harder.', at: 'armory', levels: 3,
-    cost: { wood: 60, gold: 80 }, time: 500, castleLevel: 1, effects: [{ stat: 'atk', amount: 2, who: isMelee }] },
+    cost: { wood: 60, gold: 80 }, time: 500, castleLevel: 1, effects: [{ stat: 'atk', amount: 2, who: isRifle }] },
   { id: 'archery', name: 'Scopes', icon: '🔭', desc: 'Snipers and tanks hit harder and shoot farther.', at: 'armory', levels: 3,
     cost: { wood: 80, gold: 60 }, time: 500, castleLevel: 1,
-    effects: [{ stat: 'atk', amount: 1, who: isRanged }, { stat: 'range', amount: 512, who: isRanged }] },
+    effects: [{ stat: 'atk', amount: 1, who: isLongGun }, { stat: 'range', amount: 512, who: isLongGun }] },
   { id: 'armor', name: 'Body Armor', icon: '🦺', desc: 'Soldiers take less damage from every hit.', at: 'armory', levels: 3,
     cost: { wood: 50, gold: 90 }, time: 550, castleLevel: 1, effects: [{ stat: 'armor', amount: 1, who: isSoldier }] },
   { id: 'barding', name: 'Reinforced Plating', icon: '🔩', desc: 'Jeeps and tanks get more health.', at: 'armory', levels: 2,
@@ -439,8 +447,8 @@ export function isResourceKind(k: string): boolean {
   return k in RESOURCES;
 }
 
-export const PLAYER_COLORS = [0x3b82f6, 0xef4444, 0x22c55e, 0xf59e0b];
-export const PLAYER_COLOR_NAMES = ['Blue', 'Red', 'Green', 'Gold'];
+export const PLAYER_COLORS = [0x3b82f6, 0xef4444, 0x22c55e, 0xf59e0b, 0xa855f7, 0x06b6d4];
+export const PLAYER_COLOR_NAMES = ['Blue', 'Red', 'Green', 'Gold', 'Purple', 'Teal'];
 
 export const QUICK_CHAT = [
   'Attack!', 'Help me!', 'Defend the base!', 'Nice one!', 'Good game!',

@@ -62,6 +62,8 @@ export const MODE_SLOTS: Record<GameMode, number[]> = {
   '2v2': [0, 0, 1, 1],
   ffa3: [0, 1, 2],
   ffa4: [0, 1, 2, 3],
+  '3v3': [0, 0, 0, 1, 1, 1],
+  ffa6: [0, 1, 2, 3, 4, 5],
 };
 
 export const MODE_NAMES: Record<GameMode, string> = {
@@ -69,6 +71,8 @@ export const MODE_NAMES: Record<GameMode, string> = {
   '2v2': '2 vs 2',
   ffa3: '3-player free-for-all',
   ffa4: '4-player free-for-all',
+  '3v3': '3 vs 3',
+  ffa6: '6-player free-for-all',
 };
 
 /** Validate a room code typed by a player. */

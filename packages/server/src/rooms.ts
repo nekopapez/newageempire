@@ -215,7 +215,7 @@ export class Room {
   }
 }
 
-const BOT_NAMES = ['Sir Clank', 'Lady Bolt', 'Baron Gear', 'Duke Sprocket'];
+const BOT_NAMES = ['Sgt Clank', 'Major Bolt', 'Captain Gear', 'General Sprocket', 'Colonel Rivet', 'Admiral Piston'];
 
 export class Lobby {
   rooms = new Map<string, Room>();
@@ -234,7 +234,7 @@ export class Lobby {
     switch (msg.type) {
       case 'create': {
         this.leave(sess);
-        const mode: GameMode = (['1v1', '2v2', 'ffa3', 'ffa4'] as const).includes(msg.mode) ? msg.mode : '1v1';
+        const mode: GameMode = (['1v1', '2v2', '3v3', 'ffa3', 'ffa4', 'ffa6'] as const).includes(msg.mode) ? msg.mode : '1v1';
         const r = new Room(this.newCode(), mode, !!msg.isPublic);
         this.rooms.set(r.code, r);
         r.seat(sess, 0);

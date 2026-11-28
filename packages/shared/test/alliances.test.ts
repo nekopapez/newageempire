@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   applyCommand, areEnemies, createGame, newEntity, statMaxHp, step, tileCenter,
   type Command, type Entity, type GameMode, type GameState,
+  MODE_SLOTS,
 } from '../src/index.ts';
 
 function game(mode: GameMode, bots: number[] = []): GameState {
-  const teams = { '1v1': [0, 1], '2v2': [0, 0, 1, 1], ffa3: [0, 1, 2], ffa4: [0, 1, 2, 3] }[mode];
+  const teams = MODE_SLOTS[mode];
   return createGame({ seed: 5, mode, players: teams.map((team, i) => ({ name: `P${i}`, team, isBot: bots.includes(i), botLevel: 2, hat: 0 })) });
 }
 const cmd = (s: GameState, p: number, c: Command) => applyCommand(s, { p, c });
@@ -109,4 +110,28 @@ describe('alliances', () => {
     expect(areEnemies(s2, 0, 2)).toBe(true);
     expect(s2.over).toBe(false);
   });
+});
+
+describe('6 players', () => {
+  for (const mode of ['ffa6', '3v3'] as GameMode[]) {
+    it(`${mode}: every player gets a headquarters, engineers and nearby resources, and a bot game runs`, () => {
+      const s = game(mode, [0, 1, 2, 3, 4, 5]);
+      expect(s.map.w).toBe(168);
+      expect(s.players.length).toBe(6);
+      const hqs = s.players.map((p) => s.byId.get(p.castleId) as Entity);
+      expect(hqs.every((h) => h && h.kind === 'castle')).toBe(true);
+      // bases are well apart from each other
+      for (let a = 0; a < 6; a++) for (let b = a + 1; b < 6; b++) {
+        expect(Math.hypot(hqs[a].x - hqs[b].x, hqs[a].y - hqs[b].y) / 1024).toBeGreaterThan(40);
+      }
+      for (const p of s.players) {
+        expect(s.entities.filter((e) => e.owner === p.slot && e.kind === 'worker').length).toBe(4);
+        const hq = hqs[p.slot];
+        const oil = s.entities.filter((e) => e.kind === 'goldmine' && Math.hypot(e.x - hq.x, e.y - hq.y) < 16 * 1024);
+        expect(oil.length).toBeGreaterThanOrEqual(2);
+      }
+      run(s, 20 * 120);
+      expect(s.players.every((p) => p.stats.gathered > 0)).toBe(true);
+    });
+  }
 });

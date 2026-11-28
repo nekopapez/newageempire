@@ -5,7 +5,7 @@ import { LockstepRunner } from './lockstep.ts';
 import type { GameMode, GameSetup } from './types.ts';
 
 export function botSetup(seed: number, mode: GameMode = '1v1', level = 3): GameSetup {
-  const teams: Record<GameMode, number[]> = { '1v1': [0, 1], '2v2': [0, 0, 1, 1], ffa3: [0, 1, 2], ffa4: [0, 1, 2, 3] };
+  const teams: Record<GameMode, number[]> = { '1v1': [0, 1], '2v2': [0, 0, 1, 1], ffa3: [0, 1, 2], ffa4: [0, 1, 2, 3], '3v3': [0, 0, 0, 1, 1, 1], ffa6: [0, 1, 2, 3, 4, 5] };
   return {
     seed,
     mode,
