@@ -82,6 +82,9 @@ const AZ = new THREE.Vector3(0, 0, 1);
 /** Flyers cruise this high above the ground. */
 export const FLY_HEIGHT = 2.4;
 
+/** Height of the tallest hills (looks only). */
+const HILL_SCALE = 3.2;
+
 type ShotStyle = 'arrow' | 'bolt' | 'rock' | 'boulder' | 'cannon' | 'fire' | 'laser';
 const SHOT: Record<string, ShotStyle> = {
   mortar: 'rock', artillery: 'boulder', aatruck: 'bolt', aatower: 'bolt',
@@ -131,6 +134,11 @@ export class Renderer {
   /** Scorch marks, craters, wrecks and rubble that stay on the ground for a while. */
   private leftovers: Array<{ obj: THREE.Object3D; t0: number; life: number; smoke: number; x: number; z: number; mats: THREE.Material[] }> = [];
   private sun: THREE.DirectionalLight;
+  private hemi!: THREE.HemisphereLight;
+  /** Hill height at every tile corner ((w+1) x (h+1)); looks only, the game itself is flat. */
+  private hgt!: Float32Array;
+  private heightUniform = { value: null as THREE.DataTexture | null };
+  private sunDir = new THREE.Vector3(-26, 34, 20);
   private water: THREE.Mesh;
   private time = 0;
   private teamColors: THREE.Color[][] = [];
@@ -157,7 +165,8 @@ export class Renderer {
     this.scene.fog = new THREE.Fog(0xc9d8e2, 70, 190);
 
     // lights: blue sky from above, earthy bounce light from below, warm low sun
-    this.scene.add(new THREE.HemisphereLight(0xc7dcef, 0x4a4030, 1.25));
+    this.hemi = new THREE.HemisphereLight(0xc7dcef, 0x4a4030, 1.25);
+    this.scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight(0xffe4bd, 2.8);
     this.sun.position.set(-26, 34, 20);
     if (quality === 'high') {
@@ -183,6 +192,7 @@ export class Renderer {
     this.fogUniform.value = this.fogTex;
     this.mapSizeUniform.value.set(map.w, map.h);
 
+    this.buildHeights();
     this.buildTerrain();
     this.water = this.scene.children[this.scene.children.length - 1] as THREE.Mesh;
 
@@ -190,6 +200,7 @@ export class Renderer {
     const ringGeo = new THREE.RingGeometry(0.86, 1, 28);
     ringGeo.rotateX(-Math.PI / 2);
     this.ring = new THREE.InstancedMesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false }), 256);
+    this.patchFog(this.ring.material as THREE.Material);
     this.ring.frustumCulled = false;
     this.ring.count = 0;
     this.ring.renderOrder = 2;
@@ -198,6 +209,8 @@ export class Renderer {
     // placement ghost
     this.ghost = new THREE.Mesh(new THREE.BoxGeometry(1, 0.3, 1), new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.45, depthWrite: false }));
     this.ghostEdge = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ color: 0xffffff }));
+    this.patchFog(this.ghost.material as THREE.Material);
+    this.patchFog(this.ghostEdge.material as THREE.Material);
     this.ghost.visible = false;
     this.ghostEdge.visible = false;
     this.scene.add(this.ghost, this.ghostEdge);
@@ -209,6 +222,8 @@ export class Renderer {
     const flag = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.25, 0.03), new THREE.MeshLambertMaterial({ color: 0xffffff }));
     flag.position.set(0.2, 0.75, 0);
     flag.name = 'flag';
+    this.patchFog(pole.material as THREE.Material);
+    this.patchFog(flag.material as THREE.Material);
     this.rally.add(pole, flag);
     this.rally.visible = false;
     this.scene.add(this.rally);
@@ -216,6 +231,7 @@ export class Renderer {
     // particles
     const pGeo = new THREE.IcosahedronGeometry(0.62, 0);
     this.particleMesh = new THREE.InstancedMesh(pGeo, new THREE.MeshLambertMaterial({ color: 0xffffff }), 800);
+    this.patchFog(this.particleMesh.material as THREE.Material);
     this.particleMesh.frustumCulled = false;
     this.particleMesh.count = 0;
     this.particleMesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(800 * 3), 3);
@@ -228,13 +244,18 @@ export class Renderer {
     this.teamColors = colors.map((c) => [teamColor(c, 'team'), teamColor(c, 'teamDark'), teamColor(c, 'teamLight')]);
   }
 
-  /** Multiply every fragment by the fog-of-war texture (sampled by world xz). */
-  private patchFog(mat: THREE.Material): void {
+  /**
+   * Multiply every fragment by the fog-of-war texture (sampled by world xz),
+   * and (unless `displace` is false) lift every vertex by the hill height
+   * under it, so units, buildings and effects sit on the hills.
+   */
+  private patchFog(mat: THREE.Material, displace = true): void {
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uFogMap = this.fogUniform;
       shader.uniforms.uMapSize = this.mapSizeUniform;
+      shader.uniforms.uHeightMap = this.heightUniform;
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nuniform vec2 uMapSize;\nvarying vec2 vFogUv;')
+        .replace('#include <common>', '#include <common>\nuniform vec2 uMapSize;\nuniform sampler2D uHeightMap;\nvarying vec2 vFogUv;')
         .replace(
           '#include <project_vertex>',
           `#include <project_vertex>
@@ -243,7 +264,12 @@ export class Renderer {
              fogWp = instanceMatrix * fogWp;
            #endif
            fogWp = modelMatrix * fogWp;
-           vFogUv = fogWp.xz / uMapSize;`,
+           vFogUv = fogWp.xz / uMapSize;
+           ${displace ? `{
+             float hh = texture2D(uHeightMap, (fogWp.xz + 0.5) / (uMapSize + 1.0)).r * ${HILL_SCALE.toFixed(2)};
+             mvPosition = viewMatrix * (fogWp + vec4(0.0, hh, 0.0, 0.0));
+             gl_Position = projectionMatrix * mvPosition;
+           }` : ''}`,
         );
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', '#include <common>\nuniform sampler2D uFogMap;\nvarying vec2 vFogUv;')
@@ -344,6 +370,10 @@ export class Renderer {
           if (f > 0.62) c.lerp(dirt, Math.min(1, (f - 0.62) * 3));
           const sandy = Math.min(1, Math.max(0, (sample(fx, fy, isSand) - 0.25) * 1.6));
           if (sandy > 0) c.lerp(sand, sandy);
+          // hill shading: slopes facing the light are brighter, the others darker
+          const gx = this.hAt(fx + 0.5, fy) - this.hAt(fx - 0.5, fy);
+          const gz = this.hAt(fx, fy + 0.5) - this.hAt(fx, fy - 0.5);
+          c.multiplyScalar(Math.min(1.35, Math.max(0.6, 1 + (gx * 0.7 - gz * 0.55) * 0.85)));
           // fine grain: grass blades and pebbles
           const grain = (rnd() - 0.5) * 0.06;
           img.data[i] = Math.max(0, Math.min(255, (c.r + grain) * 255));
@@ -357,8 +387,17 @@ export class Renderer {
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = this.quality === 'high' ? 4 : 1;
       const groundMat = new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.5 });
-      this.patchFog(groundMat);
-      const ground = new THREE.Mesh(new THREE.PlaneGeometry(w, h), groundMat);
+      this.patchFog(groundMat, false);
+      // real hills: one vertex per tile corner, lifted by the hill height
+      const pg = new THREE.PlaneGeometry(w, h, w, h);
+      const pos = pg.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < pos.count; i++) {
+        const cx = Math.round(pos.getX(i) + w / 2);
+        const cz = Math.round(h / 2 - pos.getY(i));
+        pos.setZ(i, this.hgt[cz * (w + 1) + cx]);
+      }
+      pg.computeVertexNormals();
+      const ground = new THREE.Mesh(pg, groundMat);
       ground.rotation.x = -Math.PI / 2;
       ground.position.set(w / 2, 0.002, h / 2);
       ground.receiveShadow = true;
@@ -413,14 +452,14 @@ export class Renderer {
     this.scene.add(outer);
 
     const bedMat = new THREE.MeshLambertMaterial({ color: 0x1b3346 });
-    this.patchFog(bedMat);
+    this.patchFog(bedMat, false);
     const bed = new THREE.Mesh(new THREE.PlaneGeometry(w, h), bedMat);
     bed.rotation.x = -Math.PI / 2;
     bed.position.set(w / 2, -0.7, h / 2);
     this.scene.add(bed);
 
     const waterMat = new THREE.MeshPhongMaterial({ color: 0x2f6f8c, specular: 0x9fc5d6, shininess: 60, transparent: true, opacity: 0.86 });
-    this.patchFog(waterMat);
+    this.patchFog(waterMat, false);
     const water = new THREE.Mesh(new THREE.PlaneGeometry(w, h), waterMat);
     water.rotation.x = -Math.PI / 2;
     water.position.set(w / 2, -0.16, h / 2);
@@ -485,7 +524,7 @@ export class Renderer {
     const pitch = 0.95;
     this.camera.position.set(this.target.x, this.target.y + Math.sin(pitch) * this.dist, this.target.z + Math.cos(pitch) * this.dist);
     this.camera.lookAt(this.target);
-    this.sun.position.set(this.target.x - 18, 40, this.target.z + 14);
+    this.sun.position.set(this.target.x + this.sunDir.x, this.sunDir.y, this.target.z + this.sunDir.z);
     this.sun.target.position.copy(this.target);
   }
 
@@ -500,9 +539,83 @@ export class Renderer {
     const ndc = new THREE.Vector2(((sx - rect.left) / rect.width) * 2 - 1, -((sy - rect.top) / rect.height) * 2 + 1);
     const ray = new THREE.Raycaster();
     ray.setFromCamera(ndc, this.camera);
-    const plane = new THREE.Plane(UP, -planeY);
     const out = new THREE.Vector3();
-    return ray.ray.intersectPlane(plane, out) ? out : null;
+    // the hills are drawn lifted: step toward the real ground under the ray
+    let lift = 0;
+    for (let i = 0; i < 4; i++) {
+      const plane = new THREE.Plane(UP, -(planeY + lift));
+      if (!ray.ray.intersectPlane(plane, out)) return null;
+      lift = this.hAt(out.x, out.z);
+    }
+    out.y -= lift; // report the point in flat game space
+    return out;
+  }
+
+  /** Hill height under a world point (bilinear between tile corners). */
+  hAt(x: number, z: number): number {
+    const w = this.map.w;
+    const h = this.map.h;
+    const gx = Math.min(w - 0.001, Math.max(0, x));
+    const gz = Math.min(h - 0.001, Math.max(0, z));
+    const x0 = Math.floor(gx);
+    const z0 = Math.floor(gz);
+    const tx = gx - x0;
+    const tz = gz - z0;
+    const W = w + 1;
+    const a = this.hgt[z0 * W + x0];
+    const b = this.hgt[z0 * W + x0 + 1];
+    const c = this.hgt[(z0 + 1) * W + x0];
+    const d = this.hgt[(z0 + 1) * W + x0 + 1];
+    return (a * (1 - tx) + b * tx) * (1 - tz) + (c * (1 - tx) + d * tx) * tz;
+  }
+
+  /** Gentle rolling hills, flat near water and at the map edges. */
+  private buildHeights(): void {
+    const { w, h, tiles } = this.map;
+    // distance (in tiles) from every tile to the nearest water
+    const dist = new Float32Array(w * h).fill(1e9);
+    const queue: number[] = [];
+    for (let i = 0; i < tiles.length; i++) if (tiles[i] === Tile.WATER) { dist[i] = 0; queue.push(i); }
+    for (let qi = 0; qi < queue.length; qi++) {
+      const i = queue[qi];
+      const x = i % w;
+      const y = (i - x) / w;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx;
+        const ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+        const j = ny * w + nx;
+        if (dist[j] > dist[i] + 1) { dist[j] = dist[i] + 1; queue.push(j); }
+      }
+    }
+    const smooth = (a: number, b: number, v: number) => {
+      const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
+      return t * t * (3 - 2 * t);
+    };
+    const W = w + 1;
+    this.hgt = new Float32Array(W * (h + 1));
+    const tex = new Uint8Array(W * (h + 1) * 4);
+    for (let y = 0; y <= h; y++) {
+      for (let x = 0; x <= w; x++) {
+        const n = 0.5 + 0.5 * (0.55 * Math.sin(x * 0.07 + 1.1) * Math.cos(y * 0.06 + 0.4) + 0.3 * Math.sin((x - y) * 0.045 + 2) + 0.15 * Math.sin(x * 0.17 + y * 0.13));
+        let dw = 1e9;
+        for (const [ox, oy] of [[0, 0], [-1, 0], [0, -1], [-1, -1]]) {
+          const tx = x + ox;
+          const ty = y + oy;
+          if (tx >= 0 && ty >= 0 && tx < w && ty < h) dw = Math.min(dw, dist[ty * w + tx]);
+        }
+        const edge = smooth(0, 6, Math.min(x, y, w - x, h - y));
+        const v = Math.pow(Math.min(1, Math.max(0, n)), 1.5) * smooth(1, 11, dw) * edge;
+        this.hgt[y * W + x] = v * HILL_SCALE;
+        tex[(y * W + x) * 4] = Math.round(v * 255);
+        tex[(y * W + x) * 4 + 3] = 255;
+      }
+    }
+    const dt = new THREE.DataTexture(tex, W, h + 1, THREE.RGBAFormat);
+    dt.magFilter = THREE.LinearFilter;
+    dt.minFilter = THREE.LinearFilter;
+    dt.needsUpdate = true;
+    this.heightUniform.value = dt;
   }
 
   project(x: number, y: number, z: number): { x: number; y: number; on: boolean } {
@@ -552,6 +665,7 @@ export class Renderer {
 
   marker(x: number, z: number, color: number): void {
     const m = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.42, 20), new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false }));
+    this.patchFog(m.material as THREE.Material);
     m.rotation.x = -Math.PI / 2;
     m.position.set(x, 0.04, z);
     this.scene.add(m);
@@ -599,7 +713,11 @@ export class Renderer {
           const from = new THREE.Vector3(ev.x / FP, startY, ev.y / FP);
           const to = new THREE.Vector3(ev.tx / FP, toAir ? FLY_HEIGHT + 0.4 : 0.4, ev.ty / FP);
           const dist = from.distanceTo(to);
-          const mesh = this.projPool.pop() ?? new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0xffffff }));
+          let mesh = this.projPool.pop();
+          if (!mesh) {
+            mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0xffffff }));
+            this.patchFog(mesh.material as THREE.Material);
+          }
           const mat = mesh.material as THREE.MeshLambertMaterial;
           mat.emissive.set(0x000000);
           let speed = 14;
@@ -828,12 +946,13 @@ export class Renderer {
       const topY = ud
         ? ud.air ? y + 1.1 * scale : ud.naval ? 1.3 : e.kind === 'jeep' ? 1.55 : ud.armor === 'siege' ? 0.95 : 1.12
         : (BUILDING_HEIGHT[e.kind] ?? 1) * sy + 0.3;
-      const pr = this.project(x, topY, z);
+      const lift = this.hAt(x, z);
+      const pr = this.project(x, topY + lift, z);
       if (pr.on) {
-        const ground = this.project(x, 0, z);
+        const ground = this.project(x, lift, z);
         const scale2 = Math.max(0.35, Math.min(2.2, 18 / this.dist));
         if (ud?.air) {
-          const body = this.project(x, y + 0.4 * scale, z);
+          const body = this.project(x, y + 0.4 * scale + lift, z);
           this.anchors.push({ e, sx: body.x, sy: body.y, scale: scale2 * 1.4, topY: pr.y });
         } else {
           this.anchors.push({ e, sx: ud ? ground.x * 0.5 + pr.x * 0.5 : pr.x, sy: ud ? (ground.y + pr.y) / 2 : pr.y, scale: scale2, topY: pr.y });
@@ -874,12 +993,40 @@ export class Renderer {
       for (const [id, st] of this.anim) if (this.time - st.seen > 3) this.anim.delete(id);
     }
 
+    this.updateDaylight();
     this.updateGhost(vm);
     this.updateRally(vm);
     this.updateEffects(dt);
     const wm = this.water.material as THREE.MeshPhongMaterial;
     wm.opacity = 0.84 + Math.sin(this.time * 1.5) * 0.03;
     this.renderer.render(this.scene, this.camera);
+  }
+
+  /**
+   * A slow day: morning, bright noon, golden evening, blue dusk, then morning
+   * again (every 8 minutes). It never gets too dark to play.
+   */
+  private updateDaylight(): void {
+    const t = (this.time / 480 + 0.15) % 1; // 0 = dawn
+    const sunUp = Math.sin(t * Math.PI * 2 * 0.5 + 0.0); // 0 → 1 → 0 over the day half
+    const day = Math.max(0, Math.sin(Math.min(1, t / 0.75) * Math.PI)); // 0 at dawn/dusk, 1 at noon
+    const dusk = t > 0.75 ? Math.sin(((t - 0.75) / 0.25) * Math.PI) : 0; // the blue hour
+    void sunUp;
+    // the sun sweeps across the sky and gets lower (longer shadows) in the morning and evening
+    const az = -0.9 + t * 1.8;
+    const elev = 14 + 30 * day;
+    this.sunDir.set(Math.sin(az) * 34, elev, Math.cos(az) * 26);
+    const warm = new THREE.Color(0xffb36b);
+    const noon = new THREE.Color(0xfff2d8);
+    const blue = new THREE.Color(0x9fb4e6);
+    this.sun.color.copy(warm).lerp(noon, day).lerp(blue, dusk);
+    this.sun.intensity = 1.6 + 1.3 * day - 0.5 * dusk;
+    this.hemi.intensity = 1.0 + 0.3 * day - 0.15 * dusk;
+    this.hemi.color.set(0xc7dcef).lerp(new THREE.Color(0xffd2a8), (1 - day) * (1 - dusk) * 0.5).lerp(new THREE.Color(0x7d8fc4), dusk * 0.6);
+    this.scene.backgroundIntensity = 0.75 + 0.25 * day - 0.2 * dusk;
+    const fog = this.scene.fog as THREE.Fog;
+    fog.color.set(0xc9d8e2).lerp(new THREE.Color(0xe8c39a), (1 - day) * (1 - dusk) * 0.6).lerp(new THREE.Color(0x5d6b8f), dusk * 0.7);
+    this.updateCamera();
   }
 
   private updateFog(vm: ViewModel, dt: number): void {
