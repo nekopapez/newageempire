@@ -144,15 +144,20 @@ export class Renderer {
     this.renderer = new THREE.WebGLRenderer({ antialias: quality === 'high', powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, quality === 'high' ? 2 : 1));
     this.renderer.shadowMap.enabled = quality === 'high';
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // filmic tone mapping: softer highlights and more natural colors
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
     container.appendChild(this.renderer.domElement);
     this.camera = new THREE.PerspectiveCamera(45, 1, 0.5, 300);
-    this.scene.background = new THREE.Color(0x7dd3fc);
+    this.scene.background = skyTexture();
+    // distance haze, like real air
+    this.scene.fog = new THREE.Fog(0xc9d8e2, 70, 190);
 
-    // lights
-    this.scene.add(new THREE.HemisphereLight(0xe0f2fe, 0x3f6212, 1.6));
-    this.sun = new THREE.DirectionalLight(0xfff7e0, 2.2);
-    this.sun.position.set(-20, 40, 15);
+    // lights: blue sky from above, earthy bounce light from below, warm low sun
+    this.scene.add(new THREE.HemisphereLight(0xc7dcef, 0x4a4030, 1.25));
+    this.sun = new THREE.DirectionalLight(0xffe4bd, 2.8);
+    this.sun.position.set(-26, 34, 20);
     if (quality === 'high') {
       this.sun.castShadow = true;
       this.sun.shadow.mapSize.set(2048, 2048);
@@ -256,10 +261,10 @@ export class Renderer {
     let k = 0;
     // natural-looking ground: smooth patches of lush grass, dry grass and dirt
     // instead of a checkerboard (looks only, nothing to do with the simulation)
-    const lush = new THREE.Color(0x4f9a35);
-    const dry = new THREE.Color(0x93a84a);
-    const dirt = new THREE.Color(0x8a6d45);
-    const sand = new THREE.Color(0xe9d18f);
+    const lush = new THREE.Color(0x4c842f);
+    const dry = new THREE.Color(0x768c42);
+    const dirt = new THREE.Color(0x76603f);
+    const sand = new THREE.Color(0xcbb68a);
     const field = (x: number, y: number) =>
       Math.sin(x * 0.11 + 1.3) * Math.cos(y * 0.09 - 0.7) * 0.5
       + Math.sin((x + y) * 0.05 + 2.1) * 0.35
@@ -279,29 +284,68 @@ export class Renderer {
           c = lush.clone().lerp(dry, Math.min(1, Math.max(0, f * 0.9 + 0.45)));
           if (f > 0.62) c.lerp(dirt, Math.min(1, (f - 0.62) * 3));
         }
-        c.offsetHSL(0, 0, ((n % 7) - 3) * 0.008);
+        c.offsetHSL(0, 0, ((n % 7) - 3) * 0.004);
         mesh.setColorAt(k, c);
         k++;
       }
     }
     this.scene.add(mesh);
 
+    // small rocks, bushes and grass tufts scattered on open ground (looks only)
+    {
+      const spots: Array<[number, number, number]> = [];
+      for (let y = 1; y < h - 1; y++) {
+        for (let x = 1; x < w - 1; x++) {
+          if (tiles[y * w + x] !== Tile.GRASS) continue;
+          const n = ((x * 2654435761) ^ (y * 40503)) >>> 0;
+          if (n % 9 === 0) spots.push([x, y, n]);
+        }
+      }
+      const geo = new THREE.BoxGeometry(1, 1, 1);
+      const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+      this.patchFog(mat);
+      const deco = new THREE.InstancedMesh(geo, mat, Math.max(1, spots.length));
+      deco.frustumCulled = false;
+      deco.receiveShadow = true;
+      const rock = new THREE.Color(0x8b8680);
+      const bush = new THREE.Color(0x3e6127);
+      const tuft = new THREE.Color(0x6f8f3a);
+      const q = new THREE.Quaternion();
+      const sc = new THREE.Vector3();
+      const pos = new THREE.Vector3();
+      spots.forEach(([x, y, n], i) => {
+        const kind = (n >> 4) % 3;
+        const ox = ((n >> 8) % 70) / 100 + 0.15;
+        const oz = ((n >> 12) % 70) / 100 + 0.15;
+        q.setFromAxisAngle(UP, ((n >> 16) % 628) / 100);
+        if (kind === 0) sc.set(0.22, 0.12, 0.18);
+        else if (kind === 1) sc.set(0.34, 0.24, 0.3);
+        else sc.set(0.12, 0.16, 0.12);
+        pos.set(x + ox, sc.y / 2, y + oz);
+        tmpM.compose(pos, q, sc);
+        deco.setMatrixAt(i, tmpM);
+        deco.setColorAt(i, kind === 0 ? rock : kind === 1 ? bush : tuft);
+      });
+      deco.count = spots.length;
+      this.scene.add(deco);
+    }
+
     // outer ground so the world does not end in sky
-    const outerMat = new THREE.MeshLambertMaterial({ color: 0x3f7a2c });
+    const outerMat = new THREE.MeshLambertMaterial({ color: 0x45682f });
     this.patchFog(outerMat);
     const outer = new THREE.Mesh(new THREE.PlaneGeometry(w + 120, h + 120), outerMat);
     outer.rotation.x = -Math.PI / 2;
     outer.position.set(w / 2, -0.9, h / 2); // below the lake bed, so it never covers water
     this.scene.add(outer);
 
-    const bedMat = new THREE.MeshLambertMaterial({ color: 0x1e3a8a });
+    const bedMat = new THREE.MeshLambertMaterial({ color: 0x1b3346 });
     this.patchFog(bedMat);
     const bed = new THREE.Mesh(new THREE.PlaneGeometry(w, h), bedMat);
     bed.rotation.x = -Math.PI / 2;
     bed.position.set(w / 2, -0.7, h / 2);
     this.scene.add(bed);
 
-    const waterMat = new THREE.MeshLambertMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.82 });
+    const waterMat = new THREE.MeshPhongMaterial({ color: 0x2f6f8c, specular: 0x9fc5d6, shininess: 60, transparent: true, opacity: 0.86 });
     this.patchFog(waterMat);
     const water = new THREE.Mesh(new THREE.PlaneGeometry(w, h), waterMat);
     water.rotation.x = -Math.PI / 2;
@@ -498,6 +542,7 @@ export class Renderer {
           mesh.position.copy(from);
           this.scene.add(mesh);
           if (style === 'cannon') this.burst(from.x, from.y, from.z, 6, 0xd6d3d1, 0.8, 0.18, 0.7, -0.5);
+          if (style !== 'laser' && style !== 'rock' && style !== 'boulder') this.burst(from.x, from.y, from.z, 2, 0xfff1a8, 0.6, 0.09, 0.09, 0); // muzzle flash
           this.projectiles.push({ mesh, from, to, t0: this.time, dur: style === 'laser' ? 0.35 : Math.max(0.12, dist / speed), arc, splash: lob || style === 'cannon' || style === 'fire', style });
         } else {
           this.burst(ev.tx / FP, toAir ? FLY_HEIGHT + 0.5 : 0.5, ev.ty / FP, 3, 0xfff7c2, 1.5, 0.06, 0.3, 4);
@@ -510,6 +555,8 @@ export class Renderer {
           this.burst(x, 0.8, z, 40, 0x9ca3af, 3.5, 0.22, 1.4);
           this.burst(x, 0.8, z, 16, 0x8b5a2b, 3, 0.16, 1.2);
           this.burst(x, 0.5, z, 14, 0xd6d3d1, 0.7, 0.4, 2.2, -0.8);
+          this.burst(x, 0.8, z, 12, 0xf97316, 1.6, 0.2, 0.7, -1);
+          this.burst(x, 1.0, z, 18, 0x292524, 0.6, 0.45, 3.0, -0.7);
         } else if (ev.kind in RESOURCES) {
           this.burst(x, 0.8, z, 8, 0x22a447, 1.5, 0.12, 0.8);
         } else if (UNITS[ev.kind]?.air && ev.owner >= 0) {
@@ -517,6 +564,12 @@ export class Renderer {
           this.burst(x, FLY_HEIGHT, z, 10, 0x9ca3af, 0.6, 0.35, 1.8, -0.4);
         } else if (ev.owner >= 0) {
           this.burst(x, 0.5, z, 10, this.teamColors[ev.owner]?.[0] ?? 0xffffff, 2.2, 0.1, 0.9);
+          const vd = UNITS[ev.kind];
+          if (vd && !['worker', 'infantry', 'sniper'].includes(vd.armor)) {
+            // vehicles and boats: a fireball and black smoke
+            this.burst(x, 0.5, z, 10, 0xf97316, 2, 0.18, 0.6, -1);
+            this.burst(x, 0.6, z, 10, 0x292524, 0.5, 0.35, 2.2, -0.8);
+          }
         }
       } else if (ev.e === 'built') {
         const b = s.byId.get(ev.id);
@@ -541,7 +594,7 @@ export class Renderer {
 
     // count per kind for capacity
     const counts = new Map<string, number>();
-    for (const e of s.entities) if (!e.inside) counts.set(e.kind, (counts.get(e.kind) ?? 0) + 1);
+    for (const e of s.entities) if (!e.inside) counts.set(modelKey(e), (counts.get(modelKey(e)) ?? 0) + 1);
     for (const km of this.kinds.values()) for (const p of km.parts) p.count = 0;
     for (const km of this.hats) for (const p of km.parts) p.count = 0;
     if (this.hats.length === 0) {
@@ -564,7 +617,7 @@ export class Renderer {
         if (ud && v < 2) continue;
         if (!ud && v === 0) continue;
       }
-      const km = this.kindMesh(e.kind, counts.get(e.kind) ?? 1);
+      const km = this.kindMesh(modelKey(e), counts.get(modelKey(e)) ?? 1);
       if (!km) continue;
 
       // position (interpolated for units)
@@ -611,7 +664,7 @@ export class Renderer {
       let scale = km.model.scale ?? 1;
       const bd = BUILDINGS[e.kind];
       if (bd && !e.done) sy = 0.2 + 0.8 * (e.progress / bd.buildTime);
-      if (e.kind === 'tree') scale = 0.85 + ((e.id * 7) % 5) * 0.06;
+      if (e.kind === 'tree') scale = 0.75 + ((e.id * 7) % 7) * 0.09;
       if (e.kind === 'goldmine') scale = 0.55 + 0.45 * (e.amount / RESOURCES.goldmine.amount);
 
       tmpQ.setFromAxisAngle(UP, st.yaw);
@@ -701,6 +754,13 @@ export class Renderer {
           this.anchors.push({ e, sx: ud ? ground.x * 0.5 + pr.x * 0.5 : pr.x, sy: ud ? (ground.y + pr.y) / 2 : pr.y, scale: scale2, topY: pr.y });
         }
       }
+      // damaged buildings and vehicles smoke, badly damaged ones burn
+      if (e.owner >= 0 && e.hp < e.maxHp * 0.6 && (!vm.fogEnabled || v === 2) && (bd ? e.done : ud && !ud.air && !['worker', 'infantry', 'sniper'].includes(ud.armor))) {
+        const hurt = 1 - e.hp / e.maxHp;
+        const top = bd ? (BUILDING_HEIGHT[e.kind] ?? 1) * 0.8 : 0.6;
+        if (Math.random() < dt * 9 * hurt) this.burst(x + (Math.random() - 0.5) * e.size * 0.6, top, z + (Math.random() - 0.5) * e.size * 0.6, 1, 0x3f3f46, 0.25, 0.22 + Math.random() * 0.15, 2.2, -0.9);
+        if (hurt > 0.65 && Math.random() < dt * 10) this.burst(x + (Math.random() - 0.5) * e.size * 0.5, top * 0.8, z + (Math.random() - 0.5) * e.size * 0.5, 1, Math.random() < 0.5 ? 0xf97316 : 0xfacc15, 0.4, 0.14, 0.45, -2);
+      }
       if ((vm.selection.has(e.id) || vm.hover === e.id) && rings < 256) {
         const r = ud ? ud.radius / FP + 0.15 : e.size * 0.62 + 0.1;
         tmpM2.compose(tmpV.set(x, (ud?.naval ? -0.12 : 0.03), z), tmpQ.identity(), tmpS.set(r, 1, r));
@@ -732,8 +792,8 @@ export class Renderer {
     this.updateGhost(vm);
     this.updateRally(vm);
     this.updateEffects(dt);
-    const wm = this.water.material as THREE.MeshLambertMaterial;
-    wm.opacity = 0.8 + Math.sin(this.time * 1.5) * 0.04;
+    const wm = this.water.material as THREE.MeshPhongMaterial;
+    wm.opacity = 0.84 + Math.sin(this.time * 1.5) * 0.03;
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -871,4 +931,28 @@ export class Renderer {
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }
+}
+
+/** Trees come in three looks (leafy, pine, round) chosen by id: only the look differs. */
+function modelKey(e: Entity): string {
+  if (e.kind !== 'tree') return e.kind;
+  const k = e.id % 3;
+  return k === 0 ? 'tree' : k === 1 ? 'tree_pine' : 'tree_round';
+}
+
+/** A soft vertical sky gradient for the background. */
+function skyTexture(): THREE.Texture {
+  const c = document.createElement('canvas');
+  c.width = 4;
+  c.height = 256;
+  const g = c.getContext('2d') as CanvasRenderingContext2D;
+  const grad = g.createLinearGradient(0, 0, 0, 256);
+  grad.addColorStop(0, '#5b8fc9');
+  grad.addColorStop(0.6, '#a9c6de');
+  grad.addColorStop(1, '#d9e3e8');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 4, 256);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
 }

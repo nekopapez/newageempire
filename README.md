@@ -7,7 +7,7 @@ down the enemy headquarters, against bots or friends online.
 
 It is a modern remake of [MiniEmpire](https://github.com/nekopapez/miniempire) and runs on the same engine.
 
-- **Blocky 3D** look (Three.js), runs on Chromebooks and tablets (touch supported)
+- **3D** look (Three.js) with a sky, distance haze, soft shadows, mixed forests, rocks and bushes, smoking and burning damaged buildings and vehicles; runs on Chromebooks and tablets (touch supported)
 - **Big maps**: 128×128 tiles for 1 vs 1, 144×144 for 4 players, 168×168 for 6 players
 - **Up to 6 players** online with 4-letter room codes: 1v1, 2v2, 3v3, or free-for-all with 3, 4 or 6 players; bots fill empty slots
 - **Deterministic lockstep networking**: only commands travel over the network
