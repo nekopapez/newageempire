@@ -4,6 +4,7 @@ import { loadProfile } from './profile.ts';
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
+let echo: GainNode | null = null; // outdoor echo send (a short reverb)
 const lastPlayed = new Map<string, number>();
 
 function ac(): AudioContext | null {
@@ -14,6 +15,18 @@ function ac(): AudioContext | null {
       master = ctx.createGain();
       master.gain.value = 0.35;
       master.connect(ctx.destination);
+      // outdoor echo: a decaying noise impulse response
+      const len = Math.floor(ctx.sampleRate * 1.4);
+      const ir = ctx.createBuffer(2, len, ctx.sampleRate);
+      for (let ch = 0; ch < 2; ch++) {
+        const d = ir.getChannelData(ch);
+        for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2);
+      }
+      const conv = ctx.createConvolver();
+      conv.buffer = ir;
+      echo = ctx.createGain();
+      echo.gain.value = 0.32;
+      echo.connect(conv).connect(master);
     } catch {
       return null;
     }
@@ -43,23 +56,46 @@ function tone(freq: number, dur: number, type: OscillatorType, vol: number, slid
   o.stop(t + dur + 0.02);
 }
 
-function noise(dur: number, vol: number, freq: number, delay = 0): void {
+/**
+ * A burst of filtered noise. `sharp` makes the start punchier (a higher power
+ * decay); `wet` sends some of it to the outdoor echo.
+ */
+function noise(dur: number, vol: number, freq: number, delay = 0, type: BiquadFilterType = 'bandpass', sharp = 1, wet = 0): void {
   const c = ac();
   if (!c || !master) return;
   const t = c.currentTime + delay;
   const len = Math.floor(c.sampleRate * dur);
   const buf = c.createBuffer(1, len, c.sampleRate);
   const d = buf.getChannelData(0);
-  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, sharp);
   const src = c.createBufferSource();
   src.buffer = buf;
   const f = c.createBiquadFilter();
-  f.type = 'bandpass';
+  f.type = type;
   f.frequency.value = freq;
   const g = c.createGain();
   g.gain.value = vol;
   src.connect(f).connect(g).connect(master);
+  if (wet > 0 && echo) {
+    const sg = c.createGain();
+    sg.gain.value = wet;
+    g.connect(sg).connect(echo);
+  }
   src.start(t);
+}
+
+/** One gunshot: a sharp crack, a low thump and some echo. */
+function shot(v: number, delay = 0, heavy = 1): void {
+  noise(0.05, 0.6 * v, 2600, delay, 'highpass', 4, 0.5);
+  noise(0.12 * heavy, 0.5 * v, 160, delay, 'lowpass', 3, 0.3);
+}
+
+/** An explosion: a deep thump, a rolling rumble and debris crackle. */
+function explosion(v: number, size = 1): void {
+  tone(70, 0.5 * size, 'sine', 0.5 * v, -40);
+  noise(1.1 * size, 0.9 * v, 140, 0, 'lowpass', 1.6, 0.6);
+  noise(0.25, 0.35 * v, 900, 0.02, 'bandpass', 3, 0.3);
+  for (let i = 0; i < 4; i++) noise(0.04, 0.12 * v, 3000, 0.08 + Math.random() * 0.35, 'highpass', 3, 0.2);
 }
 
 export type Sfx =
@@ -79,15 +115,15 @@ export function sfx(name: Sfx, volume = 1): void {
     case 'click': tone(660, 0.06, 'square', 0.15 * v); break;
     case 'select': tone(520, 0.07, 'triangle', 0.3 * v); tone(780, 0.07, 'triangle', 0.25 * v, 0, 0.05); break;
     case 'command': tone(440, 0.08, 'triangle', 0.3 * v, 200); break;
-    case 'sword': noise(0.05, 0.55 * v, 2400); noise(0.05, 0.4 * v, 2400); break; // short gun burst
-    case 'arrow': noise(0.09, 0.45 * v, 1800); tone(160, 0.06, 'square', 0.08 * v, -80); break; // rifle crack
+    case 'sword': shot(v * 0.8); shot(v * 0.7, 0.07); shot(v * 0.6, 0.14); break; // short automatic burst
+    case 'arrow': shot(v); break; // single rifle shot
     case 'laser': tone(1800, 0.35, 'sawtooth', 0.18 * v, -1500); tone(900, 0.3, 'square', 0.1 * v, -700); break;
-    case 'boom': noise(0.35, 0.8 * v, 180); tone(90, 0.3, 'sine', 0.4 * v, -50); break;
+    case 'boom': explosion(v); break;
     case 'build': tone(220, 0.07, 'square', 0.12 * v); noise(0.05, 0.3 * v, 900); break;
     case 'built': [523, 659, 784].forEach((f, i) => tone(f, 0.14, 'triangle', 0.25 * v, 0, i * 0.08)); break;
     case 'train': tone(392, 0.1, 'triangle', 0.25 * v); tone(587, 0.12, 'triangle', 0.25 * v, 0, 0.08); break;
-    case 'death': tone(300, 0.25, 'sawtooth', 0.12 * v, -220); break;
-    case 'collapse': noise(0.7, 0.9 * v, 120); tone(70, 0.6, 'sine', 0.4 * v, -30); break;
+    case 'death': noise(0.18, 0.35 * v, 220, 0, 'lowpass', 2, 0.2); break; // a muffled thud
+    case 'collapse': explosion(v, 1.8); noise(1.6, 0.5 * v, 300, 0.2, 'lowpass', 1.2, 0.5); break; // rubble falling
     case 'levelup': [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.2, 'triangle', 0.3 * v, 0, i * 0.1)); break;
     case 'victory': [523, 659, 784, 659, 784, 1047].forEach((f, i) => tone(f, 0.25, 'triangle', 0.35 * v, 0, i * 0.14)); break;
     case 'defeat': [392, 349, 311, 262].forEach((f, i) => tone(f, 0.35, 'triangle', 0.3 * v, 0, i * 0.2)); break;

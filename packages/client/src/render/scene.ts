@@ -128,6 +128,8 @@ export class Renderer {
   private particles: Particle[] = [];
   private particleMesh: THREE.InstancedMesh;
   private markers: Array<{ mesh: THREE.Mesh; t0: number }> = [];
+  /** Scorch marks, craters, wrecks and rubble that stay on the ground for a while. */
+  private leftovers: Array<{ obj: THREE.Object3D; t0: number; life: number; smoke: number; x: number; z: number; mats: THREE.Material[] }> = [];
   private sun: THREE.DirectionalLight;
   private water: THREE.Mesh;
   private time = 0;
@@ -629,11 +631,18 @@ export class Renderer {
           this.burst(x, 0.5, z, 14, 0xd6d3d1, 0.7, 0.4, 2.2, -0.8);
           this.burst(x, 0.8, z, 12, 0xf97316, 1.6, 0.2, 0.7, -1);
           this.burst(x, 1.0, z, 18, 0x292524, 0.6, 0.45, 3.0, -0.7);
+          const bsz = BUILDINGS[ev.kind]?.size ?? 1;
+          if (!BUILDINGS[ev.kind]?.walkable) this.rubble(x, z, bsz);
+          this.scorch(x, z, 0.5 + bsz * 0.45, bsz > 1);
         } else if (ev.kind in RESOURCES) {
           this.burst(x, 0.8, z, 8, 0x22a447, 1.5, 0.12, 0.8);
         } else if (UNITS[ev.kind]?.air && ev.owner >= 0) {
           this.burst(x, FLY_HEIGHT, z, 24, this.teamColors[ev.owner]?.[0] ?? 0xffffff, 2.5, 0.16, 1.6);
           this.burst(x, FLY_HEIGHT, z, 10, 0x9ca3af, 0.6, 0.35, 1.8, -0.4);
+          if (s.map.tiles[Math.floor(ev.y / FP) * w + Math.floor(ev.x / FP)] !== Tile.WATER) {
+            this.wreck(x, z, (UNITS[ev.kind]?.radius ?? 400) / FP, ev.id);
+            this.scorch(x, z, 0.8);
+          }
         } else if (ev.owner >= 0) {
           this.burst(x, 0.5, z, 10, this.teamColors[ev.owner]?.[0] ?? 0xffffff, 2.2, 0.1, 0.9);
           const vd = UNITS[ev.kind];
@@ -641,6 +650,10 @@ export class Renderer {
             // vehicles and boats: a fireball and black smoke
             this.burst(x, 0.5, z, 10, 0xf97316, 2, 0.18, 0.6, -1);
             this.burst(x, 0.6, z, 10, 0x292524, 0.5, 0.35, 2.2, -0.8);
+            if (!vd.naval) {
+              this.wreck(x, z, vd.radius / FP, ev.id);
+              this.scorch(x, z, 0.7);
+            }
           }
         }
       } else if (ev.e === 'built') {
@@ -813,7 +826,7 @@ export class Renderer {
 
       // overlay anchor and selection ring
       const topY = ud
-        ? ud.air ? y + 1.1 * scale : ud.naval ? 1.3 : e.kind === 'jeep' ? 1.55 : ud.armor === 'siege' ? 0.95 : 1.05
+        ? ud.air ? y + 1.1 * scale : ud.naval ? 1.3 : e.kind === 'jeep' ? 1.55 : ud.armor === 'siege' ? 0.95 : 1.12
         : (BUILDING_HEIGHT[e.kind] ?? 1) * sy + 0.3;
       const pr = this.project(x, topY, z);
       if (pr.on) {
@@ -917,7 +930,90 @@ export class Renderer {
     flag.rotation.y = Math.sin(this.time * 3) * 0.3;
   }
 
+  private addLeftover(obj: THREE.Object3D, mats: THREE.Material[], life: number, smoke: number, x: number, z: number): void {
+    for (const m of mats) {
+      m.transparent = true;
+      m.userData.base = (m as THREE.MeshLambertMaterial).opacity;
+      this.patchFog(m);
+    }
+    this.scene.add(obj);
+    this.leftovers.push({ obj, t0: this.time, life, smoke, x, z, mats });
+    // keep it light: drop the oldest when there are too many
+    while (this.leftovers.length > 140) {
+      const old = this.leftovers.shift();
+      if (old) this.scene.remove(old.obj);
+    }
+  }
+
+  /** A dark scorch mark on the ground; a crater adds a ring of thrown-up dirt. */
+  private scorch(x: number, z: number, r: number, crater = false): void {
+    const g = new THREE.Group();
+    const mats: THREE.Material[] = [];
+    const add = (radius: number, color: number, opacity: number, y: number) => {
+      const m = new THREE.MeshBasicMaterial({ color, opacity, depthWrite: false });
+      mats.push(m);
+      const c = new THREE.Mesh(SCORCH_GEO, m);
+      c.scale.set(radius * (0.85 + Math.random() * 0.3), radius, 1);
+      c.rotation.set(-Math.PI / 2, 0, Math.random() * Math.PI * 2);
+      c.position.y = y;
+      g.add(c);
+    };
+    if (crater) add(r * 1.35, 0x6b5a42, 0.55, 0.012);
+    add(r, 0x161412, 0.6, 0.016);
+    if (crater) add(r * 0.5, 0x0c0a09, 0.7, 0.02);
+    g.position.set(x, 0, z);
+    this.addLeftover(g, mats, 45, 0, x, z);
+  }
+
+  /** The burned-out hull of a destroyed vehicle. */
+  private wreck(x: number, z: number, r: number, id: number): void {
+    const g = new THREE.Group();
+    const hull = new THREE.MeshLambertMaterial({ color: 0x2b2725 });
+    const rust = new THREE.MeshLambertMaterial({ color: 0x4a3426 });
+    const a = new THREE.Mesh(BOX_GEO, hull);
+    a.scale.set(r * 1.5, 0.22, r * 2.1);
+    a.position.y = 0.11;
+    const b = new THREE.Mesh(BOX_GEO, rust);
+    b.scale.set(r * 0.9, 0.16, r * 0.9);
+    b.position.set(r * 0.15, 0.3, -r * 0.1);
+    b.rotation.set(0.15, 0.6, 0.1);
+    g.add(a, b);
+    g.rotation.y = (id * 1.7) % (Math.PI * 2);
+    g.position.set(x, 0, z);
+    this.addLeftover(g, [hull, rust], 60, 18, x, z);
+  }
+
+  /** A pile of broken concrete and beams where a building stood. */
+  private rubble(x: number, z: number, size: number): void {
+    const g = new THREE.Group();
+    const mats = [new THREE.MeshLambertMaterial({ color: 0x8a857c }), new THREE.MeshLambertMaterial({ color: 0x57534e }), new THREE.MeshLambertMaterial({ color: 0x3b2f26 })];
+    const n = 5 + size * 4;
+    for (let i = 0; i < n; i++) {
+      const m = new THREE.Mesh(BOX_GEO, mats[i % 3]);
+      const sz = 0.15 + Math.random() * 0.35 * Math.min(2, size);
+      m.scale.set(sz * (1 + Math.random()), sz * 0.6, sz);
+      m.position.set((Math.random() - 0.5) * size * 0.85, sz * 0.25, (Math.random() - 0.5) * size * 0.85);
+      m.rotation.set(Math.random() * 0.6, Math.random() * 3, Math.random() * 0.6);
+      g.add(m);
+    }
+    g.position.set(x, 0, z);
+    this.addLeftover(g, mats, 75, 12, x, z);
+  }
+
   private updateEffects(dt: number): void {
+    // leftovers fade away after a while; fresh wrecks keep smoking
+    for (let i = this.leftovers.length - 1; i >= 0; i--) {
+      const l = this.leftovers[i];
+      const age = this.time - l.t0;
+      if (age > l.life) {
+        this.scene.remove(l.obj);
+        this.leftovers.splice(i, 1);
+        continue;
+      }
+      const fade = Math.min(1, (l.life - age) / 8);
+      for (const m of l.mats) (m as THREE.MeshLambertMaterial).opacity = (m.userData.base ?? 1) * fade;
+      if (l.smoke > 0 && age < l.smoke && Math.random() < dt * 4) this.burst(l.x + (Math.random() - 0.5) * 0.4, 0.4, l.z + (Math.random() - 0.5) * 0.4, 1, 0x3f3f46, 0.2, 0.2, 2, -0.8);
+    }
     // projectiles
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
@@ -927,15 +1023,20 @@ export class Renderer {
         this.projPool.push(p.mesh);
         this.projectiles.splice(i, 1);
         if (p.style === 'laser') {
+          if (p.to.y < 1.5) this.scorch(p.to.x, p.to.z, 0.35);
           this.burst(p.to.x, p.to.y, p.to.z, 16, 0xf43f5e, 3, 0.14, 0.6, -1);
           this.burst(p.to.x, p.to.y, p.to.z, 10, 0xe879f9, 2, 0.1, 0.5, -1);
         } else if (p.style === 'fire') {
           this.burst(p.to.x, p.to.y, p.to.z, 10, 0xf97316, 2, 0.14, 0.6, -1);
           this.burst(p.to.x, p.to.y, p.to.z, 6, 0xfde047, 1.5, 0.1, 0.5, -1);
         } else if (p.style === 'cannon') {
+          this.scorch(p.to.x, p.to.z, 0.45);
           this.burst(p.to.x, 0.3, p.to.z, 14, 0x1f2937, 3, 0.14, 0.8);
           this.burst(p.to.x, 0.4, p.to.z, 8, 0xfb923c, 2, 0.16, 0.4, -1);
-        } else if (p.splash) this.burst(p.to.x, 0.3, p.to.z, p.style === 'boulder' ? 20 : 12, 0xa8a29e, 2.5, 0.12, 0.8);
+        } else if (p.splash) {
+          this.burst(p.to.x, 0.3, p.to.z, p.style === 'boulder' ? 20 : 12, 0xa8a29e, 2.5, 0.12, 0.8);
+          if (p.to.y < 1.5) this.scorch(p.to.x, p.to.z, p.style === 'boulder' ? 0.9 : 0.6, true);
+        }
         continue;
       }
       if (p.style === 'laser') {
@@ -1042,3 +1143,6 @@ function partGeometry(part: Part, seg: number): THREE.BufferGeometry {
     default: return new THREE.BoxGeometry(sx, sy, sz);
   }
 }
+
+const SCORCH_GEO = new THREE.CircleGeometry(1, 18);
+const BOX_GEO = new THREE.BoxGeometry(1, 1, 1);

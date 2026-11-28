@@ -1,6 +1,6 @@
 import './styles.css';
 import {
-  BOT_LEVELS, MODE_NAMES, TECHS, TECH_INDEX, MODE_SLOTS, PLAYER_COLORS, PLAYER_COLOR_NAMES, EMOTES, QUICK_CHAT, cleanCode,
+  BOT_LEVELS, MODE_NAMES, UNITS, TECHS, TECH_INDEX, MODE_SLOTS, PLAYER_COLORS, PLAYER_COLOR_NAMES, EMOTES, QUICK_CHAT, cleanCode,
   type GameMode, type GameSetup, type RoomInfo, type ServerMsg,
 } from '@mini/shared';
 import { sfx, unlockAudio } from './audio.ts';
@@ -128,7 +128,12 @@ function playEventSounds(g: GameSession, r: Renderer, events: import('@mini/shar
         break;
       case 'death':
         if (ev.building) sfx('collapse', Math.max(0.4, vol(ev.x, ev.y)));
-        else if (ev.owner >= 0) sfx('death', vol(ev.x, ev.y) * 0.6);
+        else if (ev.owner >= 0) {
+          const dd = UNITS[ev.kind];
+          // vehicles, boats and aircraft blow up; people fall
+          if (dd && !['worker', 'infantry', 'sniper'].includes(dd.armor)) sfx('boom', vol(ev.x, ev.y) * 0.8);
+          else sfx('death', vol(ev.x, ev.y) * 0.6);
+        }
         break;
       case 'built':
         if (ev.owner === g.me) sfx('built', 0.8);

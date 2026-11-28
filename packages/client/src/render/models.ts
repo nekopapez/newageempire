@@ -67,21 +67,41 @@ function wheels(x: number, z: number, r = 0.26): Part[] {
   ];
 }
 
+/** Extra leg length that makes people taller (everything above the hips moves up). */
+const LEG_UP = 0.08;
+
 function human(extra: Part[], body: PartColor = 'team', head = SKIN): Part[] {
-  return [
-    { s: [0.12, 0.3, 0.12], p: [-0.08, 0.15, 0], c: PANTS, a: 'legL', pivot: [0, 0.3, 0] },
-    { s: [0.12, 0.3, 0.12], p: [0.08, 0.15, 0], c: PANTS, a: 'legR', pivot: [0, 0.3, 0] },
-    { s: [0.13, 0.06, 0.15], p: [-0.08, 0.03, 0.02], c: BOOT, a: 'legL', pivot: [0, 0.3, 0] },
-    { s: [0.13, 0.06, 0.15], p: [0.08, 0.03, 0.02], c: BOOT, a: 'legR', pivot: [0, 0.3, 0] },
-    { s: [0.34, 0.32, 0.2], p: [0, 0.46, 0], c: body },
-    { s: [0.36, 0.05, 0.22], p: [0, 0.32, 0], c: 0x44403c },
-    { s: [0.24, 0.24, 0.24], p: [0, 0.74, 0], c: head },
-    { s: [0.05, 0.05, 0.02], p: [-0.05, 0.76, 0.12], c: 0x1f2937 },
-    { s: [0.05, 0.05, 0.02], p: [0.05, 0.76, 0.12], c: 0x1f2937 },
-    { s: [0.1, 0.3, 0.1], p: [-0.22, 0.47, 0], c: body, a: 'armL', pivot: [0, 0.6, 0] },
-    { s: [0.1, 0.3, 0.1], p: [0.22, 0.47, 0], c: body, a: 'arm', pivot: [0, 0.6, 0] },
+  const parts: Part[] = [
+    { s: [0.11, 0.3, 0.11], p: [-0.07, 0.15, 0], c: PANTS, a: 'legL', pivot: [0, 0.3, 0] },
+    { s: [0.11, 0.3, 0.11], p: [0.07, 0.15, 0], c: PANTS, a: 'legR', pivot: [0, 0.3, 0] },
+    { s: [0.12, 0.06, 0.16], p: [-0.07, 0.03, 0.02], c: BOOT, a: 'legL', pivot: [0, 0.3, 0] },
+    { s: [0.12, 0.06, 0.16], p: [0.07, 0.03, 0.02], c: BOOT, a: 'legR', pivot: [0, 0.3, 0] },
+    { s: [0.3, 0.34, 0.18], p: [0, 0.47, 0], c: body },
+    { s: [0.31, 0.05, 0.2], p: [0, 0.32, 0], c: 0x44403c },
+    { s: [0.1, 0.06, 0.1], p: [0, 0.65, 0], c: head, shape: 'cyly' },
+    { s: [0.21, 0.23, 0.21], p: [0, 0.76, 0], c: head },
+    { s: [0.04, 0.04, 0.02], p: [-0.045, 0.78, 0.1], c: 0x1f2937 },
+    { s: [0.04, 0.04, 0.02], p: [0.045, 0.78, 0.1], c: 0x1f2937 },
+    { s: [0.08, 0.32, 0.08], p: [-0.2, 0.47, 0], c: body, a: 'armL', pivot: [0, 0.62, 0] },
+    { s: [0.08, 0.32, 0.08], p: [0.2, 0.47, 0], c: body, a: 'arm', pivot: [0, 0.62, 0] },
+    { s: [0.07, 0.07, 0.07], p: [-0.2, 0.3, 0.01], c: head, a: 'armL', pivot: [0, 0.62, 0], shape: 'sphere' },
+    { s: [0.07, 0.07, 0.07], p: [0.2, 0.3, 0.01], c: head, a: 'arm', pivot: [0, 0.62, 0], shape: 'sphere' },
     ...extra,
   ];
+  // longer legs: lengthen the legs and lift everything above the hips
+  return parts.map((q) => {
+    if (q.a === 'legL' || q.a === 'legR') {
+      const boot = q.p[1] < 0.1;
+      return {
+        ...q,
+        s: boot ? q.s : [q.s[0], q.s[1] + LEG_UP, q.s[2]],
+        p: [q.p[0], boot ? q.p[1] : q.p[1] + LEG_UP / 2, q.p[2]],
+        pivot: [0, 0.3 + LEG_UP, 0],
+      };
+    }
+    if (q.p[1] < 0.25) return q;
+    return { ...q, p: [q.p[0], q.p[1] + LEG_UP, q.p[2]], pivot: q.pivot ? [q.pivot[0], q.pivot[1] + LEG_UP, q.pivot[2]] : undefined };
+  });
 }
 
 const OLIVE = 0x4d5b2a;
@@ -119,9 +139,17 @@ function tailRotor(y: number, z: number, x = -0.08): Part[] {
 
 /** Two long tank tracks. */
 function tracks(x: number, len: number, h = 0.26): Part[] {
+  const road: Part[] = [];
+  for (let i = 0; i < 5; i++) {
+    const z = -len / 2 + 0.2 + (i * (len - 0.4)) / 4;
+    for (const side of [-1, 1]) {
+      road.push({ s: [0.04, h * 0.6, h * 0.6], p: [side * (x + 0.11), h * 0.42, z], c: 0x3f3f46, a: 'wheel', pivot: [0, h * 0.42, z] });
+    }
+  }
   return [
     { s: [0.2, h, len], p: [-x, h / 2, 0], c: TIRE },
     { s: [0.2, h, len], p: [x, h / 2, 0], c: TIRE },
+    ...road,
     { s: [0.08, 0.16, 0.16], p: [-x - 0.06, h / 2, len / 2 - 0.12], c: GUN, a: 'wheel', pivot: [0, h / 2, len / 2 - 0.12] },
     { s: [0.08, 0.16, 0.16], p: [x + 0.06, h / 2, len / 2 - 0.12], c: GUN, a: 'wheel', pivot: [0, h / 2, len / 2 - 0.12] },
     { s: [0.08, 0.16, 0.16], p: [-x - 0.06, h / 2, -len / 2 + 0.12], c: GUN, a: 'wheel', pivot: [0, h / 2, -len / 2 + 0.12] },
@@ -144,7 +172,7 @@ const helmet = (c: number): Part[] => [
 
 export const MODELS: Record<string, Model> = {
   worker: {
-    headTop: [0, 0.94, 0],
+    headTop: [0, 1.02, 0],
     parts: human([
       { s: [0.3, 0.13, 0.3], p: [0, 0.86, 0], c: HAZARD, shape: 'dome' },
       { s: [0.34, 0.025, 0.36], p: [0, 0.8, 0.02], c: HAZARD, shape: 'cyly' },
@@ -155,7 +183,7 @@ export const MODELS: Record<string, Model> = {
     ], 'team'),
   },
   rifleman: {
-    headTop: [0, 0.94, 0],
+    headTop: [0, 1.02, 0],
     parts: human([
       ...helmet(OLIVE),
       { s: [0.36, 0.2, 0.06], p: [0, 0.46, 0.11], c: OLIVE_DARK },
@@ -165,7 +193,7 @@ export const MODELS: Record<string, Model> = {
     ]),
   },
   sniper: {
-    headTop: [0, 0.92, 0],
+    headTop: [0, 1.0, 0],
     parts: human([
       { s: [0.36, 0.04, 0.36], p: [0, 0.84, 0], c: 0x57534e },
       { s: [0.24, 0.08, 0.24], p: [0, 0.89, 0], c: 0x57534e },
@@ -178,8 +206,10 @@ export const MODELS: Record<string, Model> = {
   jeep: {
     headTop: [0, 1.06, -0.12],
     parts: [
-      { s: [0.62, 0.26, 1.0], p: [0, 0.34, 0], c: 'team' },
-      { s: [0.6, 0.12, 0.34], p: [0, 0.52, 0.32], c: 'teamDark' },
+      { s: [0.62, 0.26, 1.0], p: [0, 0.34, 0], c: OLIVE },
+      { s: [0.6, 0.12, 0.34], p: [0, 0.52, 0.32], c: OLIVE_DARK },
+      { s: [0.64, 0.07, 0.9], p: [0, 0.4, -0.02], c: 'team' },
+      { s: [0.3, 0.02, 0.2], p: [0, 0.585, 0.32], c: 'team' },
       { s: [0.58, 0.24, 0.04], p: [0, 0.62, 0.16], c: GLASS, r: [-0.25, 0, 0] },
       { s: [0.66, 0.06, 0.1], p: [0, 0.3, 0.52], c: GUN },
       { s: [0.08, 0.06, 0.04], p: [-0.2, 0.42, 0.51], c: 0xfef9c3 },
@@ -198,7 +228,8 @@ export const MODELS: Record<string, Model> = {
   demotruck: {
     parts: [
       { s: [0.6, 0.12, 1.2], p: [0, 0.26, 0], c: GUN },
-      { s: [0.56, 0.42, 0.36], p: [0, 0.52, 0.36], c: 'team' },
+      { s: [0.56, 0.42, 0.36], p: [0, 0.52, 0.36], c: OLIVE },
+      { s: [0.58, 0.06, 0.38], p: [0, 0.74, 0.36], c: 'team' },
       { s: [0.5, 0.18, 0.04], p: [0, 0.62, 0.55], c: GLASS },
       { s: [0.6, 0.3, 0.66], p: [0, 0.46, -0.24], c: OLIVE },
       { s: [0.16, 0.24, 0.16], p: [-0.14, 0.72, -0.12], c: RED },
@@ -260,7 +291,8 @@ export const MODELS: Record<string, Model> = {
   aatruck: {
     parts: [
       { s: [0.6, 0.14, 1.1], p: [0, 0.28, 0], c: GUN },
-      { s: [0.56, 0.36, 0.34], p: [0, 0.52, 0.36], c: 'team' },
+      { s: [0.56, 0.36, 0.34], p: [0, 0.52, 0.36], c: OLIVE },
+      { s: [0.58, 0.06, 0.36], p: [0, 0.71, 0.36], c: 'team' },
       { s: [0.5, 0.16, 0.04], p: [0, 0.6, 0.54], c: GLASS },
       { s: [0.5, 0.18, 0.5], p: [0, 0.44, -0.2], c: OLIVE },
       { s: [0.34, 0.16, 0.34], p: [0, 0.6, -0.2], c: 'teamDark' },
@@ -290,8 +322,8 @@ export const MODELS: Record<string, Model> = {
     parts: [
       ...tracks(0.3, 1.2, 0.24),
       { s: [0.56, 0.22, 1.1], p: [0, 0.34, 0], c: OLIVE },
-      { s: [0.5, 0.36, 0.6], p: [0, 0.62, -0.14], c: 'team' },
-      { s: [0.52, 0.04, 0.62], p: [0, 0.81, -0.14], c: 'teamDark' },
+      { s: [0.5, 0.36, 0.6], p: [0, 0.62, -0.14], c: OLIVE_DARK },
+      { s: [0.52, 0.08, 0.62], p: [0, 0.78, -0.14], c: 'team' },
       { s: [0.1, 0.1, 1.4], p: [0, 0.98, 0.56], c: GUN, a: 'recoil', pivot: [0, 0.66, 0.06], r: [-0.4, 0, 0] },
       { s: [0.15, 0.15, 0.12], p: [0, 1.25, 1.2], c: GUN, a: 'recoil', pivot: [0, 0.66, 0.06], r: [-0.4, 0, 0] },
     ],
@@ -299,7 +331,8 @@ export const MODELS: Record<string, Model> = {
   rocketlauncher: {
     parts: [
       { s: [0.6, 0.14, 1.2], p: [0, 0.28, 0], c: GUN },
-      { s: [0.56, 0.38, 0.34], p: [0, 0.52, 0.42], c: 'team' },
+      { s: [0.56, 0.38, 0.34], p: [0, 0.52, 0.42], c: OLIVE },
+      { s: [0.58, 0.06, 0.36], p: [0, 0.72, 0.42], c: 'team' },
       { s: [0.5, 0.16, 0.04], p: [0, 0.6, 0.6], c: GLASS },
       { s: [0.5, 0.32, 0.66], p: [0, 0.62, -0.2], c: OLIVE, a: 'recoil', pivot: [0, 0.4, -0.4], r: [-0.4, 0, 0] },
       { s: [0.08, 0.08, 0.04], p: [-0.14, 0.86, 0.06], c: RED, a: 'recoil', pivot: [0, 0.4, -0.4], r: [-0.4, 0, 0] },
@@ -380,9 +413,9 @@ export const MODELS: Record<string, Model> = {
   helicopter: {
     scale: 1.15,
     parts: [
-      { s: [0.32, 0.34, 0.85], p: [0, 0.44, 0.06], c: 'teamDark', shape: 'sphere' },
+      { s: [0.32, 0.34, 0.85], p: [0, 0.44, 0.06], c: 0x4b5320, shape: 'sphere' },
       { s: [0.22, 0.22, 0.32], p: [0, 0.58, 0.34], c: GLASS, shape: 'sphere' },
-      { s: [0.24, 0.16, 0.22], p: [0, 0.36, 0.52], c: 'teamDark' },
+      { s: [0.24, 0.16, 0.22], p: [0, 0.36, 0.52], c: 0x3e451b },
       { s: [0.04, 0.04, 0.26], p: [0, 0.26, 0.62], c: GUN, a: 'recoil', pivot: [0, 0.26, 0.5] },
       { s: [0.12, 0.12, 0.8], p: [0, 0.5, -0.66], c: 'team' },
       { s: [0.04, 0.28, 0.16], p: [0, 0.64, -1.02], c: 'teamDark' },
@@ -400,13 +433,14 @@ export const MODELS: Record<string, Model> = {
   jet: {
     scale: 1.35,
     parts: [
-      { s: [0.26, 0.26, 1.5], p: [0, 0.45, 0], c: 'team', shape: 'cylz' },
-      { s: [0.24, 0.24, 0.4], p: [0, 0.45, 0.92], c: 'teamDark', shape: 'sphere' },
+      { s: [0.26, 0.26, 1.5], p: [0, 0.45, 0], c: 0x8b939c, shape: 'cylz' },
+      { s: [0.27, 0.27, 0.12], p: [0, 0.45, 0.3], c: 'team', shape: 'cylz' },
+      { s: [0.24, 0.24, 0.4], p: [0, 0.45, 0.92], c: 0x7a828b, shape: 'sphere' },
       { s: [0.12, 0.12, 0.2], p: [0, 0.45, 1.12], c: GUN, shape: 'sphere' },
       { s: [0.16, 0.16, 0.42], p: [0, 0.56, 0.4], c: GLASS, shape: 'sphere' },
       // swept wings
-      { s: [0.9, 0.04, 0.4], p: [-0.5, 0.42, -0.06], c: 'teamDark', r: [0, 0.45, 0] },
-      { s: [0.9, 0.04, 0.4], p: [0.5, 0.42, -0.06], c: 'teamDark', r: [0, -0.45, 0] },
+      { s: [0.9, 0.04, 0.4], p: [-0.5, 0.42, -0.06], c: 0x7a828b, r: [0, 0.45, 0] },
+      { s: [0.9, 0.04, 0.4], p: [0.5, 0.42, -0.06], c: 0x7a828b, r: [0, -0.45, 0] },
       { s: [0.08, 0.08, 0.34], p: [-0.56, 0.36, -0.02], c: WHITE },
       { s: [0.08, 0.08, 0.34], p: [0.56, 0.36, -0.02], c: WHITE },
       // tail
@@ -632,10 +666,13 @@ export const MODELS: Record<string, Model> = {
   bomber: {
     scale: 1.5,
     parts: [
-      { s: [0.34, 0.34, 1.7], p: [0, 0.45, 0], c: 'team', shape: 'cylz' },
-      { s: [0.32, 0.32, 0.4], p: [0, 0.46, 0.86], c: 'teamDark', shape: 'sphere' },
+      { s: [0.34, 0.34, 1.7], p: [0, 0.45, 0], c: 0x8b939c, shape: 'cylz' },
+      { s: [0.35, 0.35, 0.14], p: [0, 0.45, 0.4], c: 'team', shape: 'cylz' },
+      { s: [0.32, 0.32, 0.4], p: [0, 0.46, 0.86], c: 0x7a828b, shape: 'sphere' },
       { s: [0.22, 0.12, 0.26], p: [0, 0.58, 0.82], c: GLASS, shape: 'sphere' },
-      { s: [2.4, 0.05, 0.42], p: [0, 0.44, 0.05], c: 'teamDark' },
+      { s: [2.4, 0.05, 0.42], p: [0, 0.44, 0.05], c: 0x7a828b },
+      { s: [0.3, 0.055, 0.3], p: [-0.95, 0.44, 0.05], c: 'team' },
+      { s: [0.3, 0.055, 0.3], p: [0.95, 0.44, 0.05], c: 'team' },
       { s: [0.12, 0.12, 0.34], p: [-0.5, 0.36, 0.14], c: GUN, shape: 'cylz' },
       { s: [0.12, 0.12, 0.34], p: [-0.9, 0.36, 0.14], c: GUN, shape: 'cylz' },
       { s: [0.12, 0.12, 0.34], p: [0.5, 0.36, 0.14], c: GUN, shape: 'cylz' },
@@ -702,7 +739,7 @@ export const MODELS: Record<string, Model> = {
 
   // ------------------------------------------------------------ more units and buildings
   bazooka: {
-    headTop: [0, 0.94, 0],
+    headTop: [0, 1.02, 0],
     parts: human([
       ...helmet(OLIVE),
       { s: [0.22, 0.24, 0.12], p: [0, 0.46, -0.16], c: OLIVE },
@@ -713,7 +750,7 @@ export const MODELS: Record<string, Model> = {
     ]),
   },
   medic: {
-    headTop: [0, 0.94, 0],
+    headTop: [0, 1.02, 0],
     parts: human([
       { s: [0.28, 0.1, 0.28], p: [0, 0.88, 0], c: WHITE },
       { s: [0.12, 0.04, 0.03], p: [0, 0.89, 0.14], c: RED },
